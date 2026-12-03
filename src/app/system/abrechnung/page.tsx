@@ -162,6 +162,10 @@ export default async function AbrechnungSeite({ searchParams }: { searchParams: 
                     <SubmitButton size="sm" variant="outline" pendingText="Speichert…">
                       Ziel speichern
                     </SubmitButton>
+                    <p className="w-full text-xs text-muted-foreground">
+                      Bis 30 Tage vor dem Ziel keine Zahlungsmail. Danach je eine Mail: 30 Tage vorher, nach dem Ziel (überfällig) und bei der
+                      Sperre (30 Tage nach dem Ziel).
+                    </p>
                   </form>
                 )}
 
