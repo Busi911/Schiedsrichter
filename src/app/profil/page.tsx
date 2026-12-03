@@ -1,4 +1,6 @@
 import { and, eq, inArray, or } from "drizzle-orm";
+import { AbmeldeanfragenKarte } from "@/components/abmeldeanfragen-karte";
+import { holeOffeneAbmeldeanfragen } from "@/lib/offene-selbsteintragungen";
 import { FahrtBearbeiten } from "@/components/fahrt-bearbeiten";
 import { rolleFuerAnzeige } from "@/lib/eigene-dienste";
 import { ladeDienstNamen } from "@/lib/eigene-dienste-daten";
@@ -272,6 +274,18 @@ export default async function ProfilPage({
   const istDienstwart = rollen.some(
     (r) => r.typ === "dienstwart" && r.aktiv
   );
+  // Offene Abmeldeanfragen, über die diese Person entscheidet (Admins: alle Bereiche, Warte: ihr Bereich) — oben im Profil.
+  const meineAbmeldeanfragen =
+    session.user.istAdmin || istSchiedsrichterwart || istZeitnehmerwart || istOrdnerwart || istDienstwart
+      ? (await holeOffeneAbmeldeanfragen(vereinId)).filter(
+          (a) =>
+            session.user.istAdmin ||
+            (a.bereich === "schiedsrichter" && istSchiedsrichterwart) ||
+            (a.bereich === "zeitnehmer" && istZeitnehmerwart) ||
+            (a.bereich === "ordner" && istOrdnerwart) ||
+            (a.bereich === "eigener_dienst" && istDienstwart)
+        )
+      : [];
   // Letzter Admin mit den Admin-Hinweisen: der Schalter ist gesperrt (lib/admin-hinweise-regel.ts).
   const adminHinweiseGesperrt = !!session.user.istAdmin && !(await adminHinweiseAbschaltbar(session.user.id));
   const istTrainer = rollen.some((r) => r.typ === "trainer" && r.aktiv);
@@ -506,6 +520,7 @@ export default async function ProfilPage({
       </header>
 
       <main className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 p-6 pb-24 md:pb-6">
+        <AbmeldeanfragenKarte anfragen={meineAbmeldeanfragen} />
         {neuerStart}
         {verein?.vereinstermineAktiv && (
           <VereinsterminOffenKarte vereinId={vereinId} userId={userId} istAdmin={session.user.istAdmin || !!session.user.istAdminLesend} />

@@ -168,6 +168,7 @@ export async function schiedsrichterZuordnen(formData: FormData) {
   }
 
   revalidatePath("/profil/schiedsrichterwart");
+  revalidatePath("/admin");
   revalidatePath("/admin/kalender");
 }
 
@@ -204,6 +205,7 @@ export async function schiedsrichterOhneLoginZuordnen(formData: FormData) {
   });
 
   revalidatePath("/profil/schiedsrichterwart");
+  revalidatePath("/admin");
   revalidatePath("/admin/kalender");
 }
 
@@ -266,6 +268,7 @@ export async function schiedsrichterZuordnungEntfernen(formData: FormData) {
   }
 
   revalidatePath("/profil/schiedsrichterwart");
+  revalidatePath("/admin");
   revalidatePath("/admin/kalender");
 }
 
@@ -312,6 +315,7 @@ async function entscheideAbmeldung(formData: FormData, genehmigt: boolean) {
   }
 
   revalidatePath("/profil/schiedsrichterwart");
+  revalidatePath("/admin");
   revalidatePath("/profil");
   revalidatePath("/admin/kalender");
 }

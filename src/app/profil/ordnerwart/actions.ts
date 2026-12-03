@@ -98,6 +98,7 @@ export async function ordnerOhneLoginZuordnen(formData: FormData) {
   });
 
   revalidatePath("/profil/ordnerwart");
+  revalidatePath("/admin");
   revalidatePath("/admin/kalender");
 }
 
@@ -264,6 +265,7 @@ export async function ordnerZuordnen(formData: FormData) {
   }
 
   revalidatePath("/profil/ordnerwart");
+  revalidatePath("/admin");
   revalidatePath("/admin/kalender");
 }
 
@@ -326,6 +328,7 @@ export async function ordnerZuordnungEntfernen(formData: FormData) {
   }
 
   revalidatePath("/profil/ordnerwart");
+  revalidatePath("/admin");
   revalidatePath("/admin/kalender");
 }
 
@@ -385,6 +388,7 @@ export async function abmeldungGenehmigen(formData: FormData) {
   }
 
   revalidatePath("/profil/ordnerwart");
+  revalidatePath("/admin");
   revalidatePath("/profil");
   revalidatePath("/admin/kalender");
 }
@@ -445,6 +449,7 @@ export async function abmeldungAblehnen(formData: FormData) {
   }
 
   revalidatePath("/profil/ordnerwart");
+  revalidatePath("/admin");
   revalidatePath("/profil");
   revalidatePath("/admin/kalender");
 }
@@ -498,6 +503,7 @@ export async function ordnerMannschaftBedarfUmschalten(formData: FormData) {
   });
 
   revalidatePath("/profil/ordnerwart");
+  revalidatePath("/admin");
 }
 
 // Analog zu zeitnehmerSelbstanmeldungLinkErneuern/-Deaktivieren in
@@ -519,6 +525,7 @@ export async function ordnerSelbstanmeldungLinkErneuern() {
   });
 
   revalidatePath("/profil/ordnerwart");
+  revalidatePath("/admin");
 }
 
 export async function ordnerSelbstanmeldungDeaktivieren() {
@@ -532,6 +539,7 @@ export async function ordnerSelbstanmeldungDeaktivieren() {
   );
 
   revalidatePath("/profil/ordnerwart");
+  revalidatePath("/admin");
 }
 
 // Bestätigt (oder korrigiert) den Namensabgleich einer öffentlichen
@@ -626,6 +634,7 @@ export async function ordnerVorschlagBestaetigen(formData: FormData) {
   }
 
   revalidatePath("/profil/ordnerwart");
+  revalidatePath("/admin");
   revalidatePath("/admin/kalender");
 }
 
@@ -728,6 +737,7 @@ export async function ordnerNeuAnlegenUndBestaetigen(formData: FormData) {
   });
 
   revalidatePath("/profil/ordnerwart");
+  revalidatePath("/admin");
   revalidatePath("/admin/kalender");
   revalidatePath("/admin/funktionstraeger");
 }
@@ -767,6 +777,7 @@ export async function ordnerBedarfUeberschreiben(formData: FormData) {
   );
 
   revalidatePath("/profil/ordnerwart");
+  revalidatePath("/admin");
   revalidatePath("/admin/kalender");
   revalidatePath("/admin/dienste");
   revalidatePath("/profil");
@@ -869,6 +880,7 @@ export async function ordnerInaktiveRolleAktivierenUndZuordnen(formData: FormDat
   }
 
   revalidatePath("/profil/ordnerwart");
+  revalidatePath("/admin");
   revalidatePath("/admin/kalender");
   revalidatePath("/admin/funktionstraeger");
   revalidatePath("/admin");

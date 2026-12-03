@@ -12,6 +12,9 @@ import {
   holeZeitnehmerEinsatzZahlen,
 } from "./zeitnehmerwart";
 import { findeNamensVorschlag } from "./namens-abgleich";
+import { and, asc, eq, gte, isNotNull } from "drizzle-orm";
+import { withTenant } from "@/db";
+import { dienstArten, termine, terminZuordnungen, users } from "@/db/schema";
 
 // Siehe gleichnamige Konstante in lib/zeitnehmerwart.ts — dort (wie an den
 // übrigen Stellen im Zeitnehmer-/Sekretär-Bereich) bewusst nicht exportiert,
@@ -145,66 +148,82 @@ export async function holeOffeneSelbsteintragungen(
   );
 }
 
+export type AbmeldeBereich = "ordner" | "zeitnehmer" | "schiedsrichter" | "eigener_dienst";
+
 export type OffeneAbmeldeanfrage = {
   id: string;
-  bereich: "ordner" | "zeitnehmer";
+  bereich: AbmeldeBereich;
   name: string;
   rolleLabel: string;
   termin: { start: Date; beschreibung: string | null };
 };
 
-// Analog zu holeOffeneSelbsteintragungen oben, aber für Abmeldeanfragen
-// (siehe selbstAbmelden in profil/actions.ts, terminZuordnungen.
-// abmeldungAngefragtAm) — führt beide Wart-Bereiche für die Admin-Übersicht
-// zusammen, damit ein Admin ohne eigene Wart-Rolle die Anfragen ebenfalls
-// sieht (er kann sie dank istAdmin-Bypass auf den Wart-Seiten selbst auch
-// bestätigen/ablehnen, siehe abmeldungGenehmigen/abmeldungAblehnen in
-// profil/ordnerwart/actions.ts bzw. profil/zeitnehmerwart/actions.ts).
+// Bereich (= zuständige Wart-Seite und Entscheidungs-Action) aus der Rolle der Einteilung.
+export function abmeldeBereich(rolle: string): AbmeldeBereich | null {
+  if ((ORDNER_ROLLEN as readonly string[]).includes(rolle)) return "ordner";
+  if ((ZEITNEHMER_ROLLEN as readonly string[]).includes(rolle)) return "zeitnehmer";
+  if (rolle === "schiedsrichter") return "schiedsrichter";
+  if (rolle === "eigener_dienst") return "eigener_dienst";
+  return null;
+}
+
+export const ABMELDE_WART_SEITE: Record<AbmeldeBereich, string> = {
+  ordner: "/profil/ordnerwart",
+  zeitnehmer: "/profil/zeitnehmerwart",
+  schiedsrichter: "/profil/schiedsrichterwart",
+  eigener_dienst: "/profil/dienstwart",
+};
+
+// Alle offenen Abmeldeanfragen des Vereins (siehe selbstAbmelden in profil/actions.ts, terminZuordnungen.abmeldungAngefragtAm)
+// für künftige Termine, über ALLE Bereiche (Ordner-Familie, Zeitnehmer/Sekretär, Schiedsrichter, eigene Dienste) — für die
+// Admin-Übersicht und den Hinweis im Profil. Bis 03.12.2026 fehlten hier Schiedsrichter und eigene Dienste.
 export async function holeOffeneAbmeldeanfragen(
   vereinId: string
 ): Promise<OffeneAbmeldeanfrage[]> {
-  const [ordnerTermine, zeitnehmerTermine] = await Promise.all([
-    holeOrdnerRelevanteTermine(vereinId),
-    holeTermineMitZuordnungen(vereinId),
-  ]);
-
-  const ordnerAnfragen: OffeneAbmeldeanfrage[] = ordnerTermine.flatMap((t) =>
-    t.zuordnungen
-      .filter(
-        (z) =>
-          z.abmeldungAngefragtAm != null &&
-          (ORDNER_ROLLEN as readonly string[]).includes(z.funktionstraegerTyp)
-      )
-      .map((z) => ({
-        id: z.id,
-        bereich: "ordner" as const,
-        name: z.name ?? z.externerName ?? "",
-        rolleLabel: ORDNER_ROLLE_LABEL[z.funktionstraegerTyp as (typeof ORDNER_ROLLEN)[number]] ??
-          z.funktionstraegerTyp,
-        termin: { start: t.start, beschreibung: t.beschreibung },
-      }))
-  );
-
-  const zeitnehmerAnfragen: OffeneAbmeldeanfrage[] = zeitnehmerTermine.flatMap(
-    (t) =>
-      t.zuordnungen
-        .filter(
-          (z) =>
-            z.abmeldungAngefragtAm != null &&
-            (ZEITNEHMER_ROLLEN as readonly string[]).includes(
-              z.funktionstraegerTyp
-            )
+  const zeilen = await withTenant(vereinId, (tx) =>
+    tx
+      .select({
+        id: terminZuordnungen.id,
+        rolle: terminZuordnungen.funktionstraegerTyp,
+        name: users.name,
+        externerName: terminZuordnungen.externerName,
+        dienstName: dienstArten.name,
+        start: termine.start,
+        beschreibung: termine.beschreibung,
+      })
+      .from(terminZuordnungen)
+      .innerJoin(termine, eq(terminZuordnungen.terminId, termine.id))
+      .leftJoin(users, eq(terminZuordnungen.userId, users.id))
+      .leftJoin(dienstArten, eq(terminZuordnungen.dienstArtId, dienstArten.id))
+      .where(
+        and(
+          eq(termine.vereinId, vereinId),
+          isNotNull(terminZuordnungen.abmeldungAngefragtAm),
+          gte(termine.start, new Date())
         )
-        .map((z) => ({
-          id: z.id,
-          bereich: "zeitnehmer" as const,
-          name: z.name ?? z.externerName ?? "",
-          rolleLabel: ZEITNEHMER_ROLLE_LABEL[z.funktionstraegerTyp] ?? z.funktionstraegerTyp,
-          termin: { start: t.start, beschreibung: t.beschreibung },
-        }))
+      )
+      .orderBy(asc(termine.start))
   );
 
-  return [...ordnerAnfragen, ...zeitnehmerAnfragen].sort(
-    (a, b) => a.termin.start.getTime() - b.termin.start.getTime()
-  );
+  return zeilen.flatMap((z) => {
+    const bereich = abmeldeBereich(z.rolle);
+    if (!bereich) return [];
+    const rolleLabel =
+      bereich === "eigener_dienst"
+        ? (z.dienstName ?? "Eigener Dienst")
+        : bereich === "schiedsrichter"
+          ? "Schiedsrichter"
+          : bereich === "ordner"
+            ? (ORDNER_ROLLE_LABEL[z.rolle as (typeof ORDNER_ROLLEN)[number]] ?? z.rolle)
+            : (ZEITNEHMER_ROLLE_LABEL[z.rolle] ?? z.rolle);
+    return [
+      {
+        id: z.id,
+        bereich,
+        name: z.name ?? z.externerName ?? "",
+        rolleLabel,
+        termin: { start: z.start, beschreibung: z.beschreibung },
+      },
+    ];
+  });
 }
