@@ -44,6 +44,8 @@ import { MonatsgruppenListe } from "@/components/monatsgruppen-liste";
 import { gruppiereNachMonat, jetzt } from "@/lib/monats-gruppierung";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { SubmitButton } from "@/components/submit-button";
+import { WartWeiteres } from "@/components/wart-weiteres";
+import { AbmeldeanfrageHinweis } from "@/components/abmeldeanfrage-hinweis";
 import { Input } from "@/components/ui/input";
 import { WartOnboarding } from "@/components/wart-onboarding";
 import { LabeledSelect } from "@/components/labeled-select";
@@ -166,13 +168,17 @@ export default async function SchiedsrichterwartPage({
   const offeneAnzahl = terminePerMannschaft.filter(
     (t) => !t.besetzung.schiriErfuellt
   ).length;
+  // Ein Termin mit offener Abmeldeanfrage braucht eine Entscheidung: er zählt wie ein offener Termin (Filter „Nur offene“,
+  // Monat aufgeklappt), auch wenn die Besetzung formal noch vollständig ist.
+  const brauchtWart = (t: (typeof terminePerMannschaft)[number]) =>
+    !t.besetzung.schiriErfuellt || abmeldeanfragen.some((a) => a.termin.id === t.id);
   const relevanteTermine = nurOffene
-    ? terminePerMannschaft.filter((t) => !t.besetzung.schiriErfuellt)
+    ? terminePerMannschaft.filter(brauchtWart)
     : terminePerMannschaft;
   const monatsGruppen = gruppiereNachMonat(
     relevanteTermine,
     (t) => t.start,
-    (t) => !t.besetzung.schiriErfuellt,
+    brauchtWart,
     jetzt()
   );
 
@@ -249,57 +255,6 @@ export default async function SchiedsrichterwartPage({
           </CardContent>
         </Card>
       )}
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Schiedsrichter im Verein</CardTitle>
-          <CardDescription>
-            Anzahl bereits absolvierter Einsätze (ICS-Feed sowie selbst
-            zugeordnete Freundschaftsspiele/Turniere/Rundenspiele), aufsteigend
-            sortiert — wer oben steht, hat am wenigsten gepfiffen.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {schiedsrichterListe.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Keine aktiven Schiedsrichter im Verein.{" "}
-              <Link href="/admin/funktionstraeger" className="underline">
-                Jetzt anlegen
-              </Link>
-              .
-            </p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>E-Mail</TableHead>
-                  <TableHead className="text-right">Einsätze gepfiffen</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {schiedsrichterListe.map((s) => (
-                  <TableRow key={s.userId}>
-                    <TableCell className="font-medium">
-                      {s.name ?? "—"}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {s.email}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {s.anzahlEinsaetze === 0 ? (
-                        <Badge variant="warning">noch keiner</Badge>
-                      ) : (
-                        s.anzahlEinsaetze
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
 
       <Card id="termine" className="scroll-mt-6">
         <CardHeader>
@@ -407,7 +362,22 @@ export default async function SchiedsrichterwartPage({
                         const quelle = namen ? "handball.net" : "nuLiga";
                         const wert = namen ?? kuerzel;
                         return (
-                        <li key={z.id}>
+                        <li
+                          key={z.id}
+                          id={z.abmeldungAngefragtAm ? `abmeldung-${z.id}` : undefined}
+                          className={
+                            z.abmeldungAngefragtAm
+                              ? "scroll-mt-20 rounded-lg border border-amber-300 bg-amber-50 p-2 dark:border-amber-700 dark:bg-amber-950/40"
+                              : undefined
+                          }
+                        >
+                          {z.abmeldungAngefragtAm && (
+                            <AbmeldeanfrageHinweis
+                              zuordnungId={z.id}
+                              genehmigen={schiedsrichterAbmeldungGenehmigen}
+                              ablehnen={schiedsrichterAbmeldungAblehnen}
+                            />
+                          )}
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span>
                               Schiedsrichter:{" "}
@@ -595,6 +565,59 @@ export default async function SchiedsrichterwartPage({
           />
         </CardContent>
       </Card>
+
+      <WartWeiteres offen={false} inhalt="Schiedsrichter im Verein und ihre Einsätze">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Schiedsrichter im Verein</CardTitle>
+            <CardDescription>
+              Anzahl bereits absolvierter Einsätze (ICS-Feed sowie selbst
+              zugeordnete Freundschaftsspiele/Turniere/Rundenspiele), aufsteigend
+              sortiert — wer oben steht, hat am wenigsten gepfiffen.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {schiedsrichterListe.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Keine aktiven Schiedsrichter im Verein.{" "}
+                <Link href="/admin/funktionstraeger" className="underline">
+                  Jetzt anlegen
+                </Link>
+                .
+              </p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    <TableHead>E-Mail</TableHead>
+                    <TableHead className="text-right">Einsätze gepfiffen</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {schiedsrichterListe.map((s) => (
+                    <TableRow key={s.userId}>
+                      <TableCell className="font-medium">
+                        {s.name ?? "—"}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {s.email}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {s.anzahlEinsaetze === 0 ? (
+                          <Badge variant="warning">noch keiner</Badge>
+                        ) : (
+                          s.anzahlEinsaetze
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+      </WartWeiteres>
     </div>
   );
 }

@@ -24,6 +24,7 @@ import {
 } from "@/lib/dashboard";
 import {
   holeOffeneAbmeldeanfragen,
+  type AbmeldeBereich,
   holeOffeneSelbsteintragungen,
 } from "@/lib/offene-selbsteintragungen";
 import {
@@ -40,6 +41,11 @@ import {
   zeitnehmerNeuAnlegenUndBestaetigen,
   zeitnehmerVorschlagBestaetigen,
 } from "@/app/profil/zeitnehmerwart/actions";
+import {
+  schiedsrichterAbmeldungAblehnen,
+  schiedsrichterAbmeldungGenehmigen,
+} from "@/app/profil/schiedsrichterwart/actions";
+import { dienstAbmeldungAblehnen, dienstAbmeldungGenehmigen } from "@/app/profil/dienstwart/actions";
 import { Badge } from "@/components/ui/badge";
 import { DisclosureSummary } from "@/components/disclosure-summary";
 import {
@@ -97,6 +103,20 @@ function kuerzeBeschreibung(t: {
     .filter((teil) => teil !== t.kategorie);
   return rest.length ? rest.join(" · ") : null;
 }
+
+// Entscheidung je Bereich über die Action der zuständigen Wart-Seite (Admins dürfen dort immer entscheiden).
+const ABMELDUNG_GENEHMIGEN: Record<AbmeldeBereich, (formData: FormData) => Promise<void>> = {
+  ordner: ordnerAbmeldungGenehmigen,
+  zeitnehmer: zeitnehmerAbmeldungGenehmigen,
+  schiedsrichter: schiedsrichterAbmeldungGenehmigen,
+  eigener_dienst: dienstAbmeldungGenehmigen,
+};
+const ABMELDUNG_ABLEHNEN: Record<AbmeldeBereich, (formData: FormData) => Promise<void>> = {
+  ordner: ordnerAbmeldungAblehnen,
+  zeitnehmer: zeitnehmerAbmeldungAblehnen,
+  schiedsrichter: schiedsrichterAbmeldungAblehnen,
+  eigener_dienst: dienstAbmeldungAblehnen,
+};
 
 export default async function AdminDashboardPage() {
   const session = await requireAdmin();
@@ -413,9 +433,7 @@ export default async function AdminDashboardPage() {
                   <div className="flex gap-2">
                     <form
                       action={
-                        z.bereich === "ordner"
-                          ? ordnerAbmeldungGenehmigen
-                          : zeitnehmerAbmeldungGenehmigen
+                        ABMELDUNG_GENEHMIGEN[z.bereich]
                       }
                     >
                       <input type="hidden" name="zuordnungId" value={z.id} />
@@ -423,9 +441,7 @@ export default async function AdminDashboardPage() {
                     </form>
                     <form
                       action={
-                        z.bereich === "ordner"
-                          ? ordnerAbmeldungAblehnen
-                          : zeitnehmerAbmeldungAblehnen
+                        ABMELDUNG_ABLEHNEN[z.bereich]
                       }
                     >
                       <input type="hidden" name="zuordnungId" value={z.id} />

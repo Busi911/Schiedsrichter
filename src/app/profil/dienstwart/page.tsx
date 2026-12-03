@@ -11,6 +11,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { SubmitButton } from "@/components/submit-button";
+import { WartWeiteres } from "@/components/wart-weiteres";
+import { AbmeldeanfrageHinweis } from "@/components/abmeldeanfrage-hinweis";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { DisclosureSummary } from "@/components/disclosure-summary";
 import { FahrtBearbeiten } from "@/components/fahrt-bearbeiten";
@@ -120,57 +122,6 @@ export default async function DienstwartPage({
         </Card>
       ) : (
         <>
-        <Card id="selbsteintragung" className="scroll-mt-6 border-primary/40 bg-primary/5">
-          <CardHeader>
-            <CardTitle className="text-base">Öffentliche Selbsteintragung</CardTitle>
-            <CardDescription>
-              Login-freier Link, über den sich Helfer (z.B. Eltern) selbst für eure eigenen Dienste eintragen. Es ist dieselbe
-              Eintragungsseite wie für Zeitnehmer und Ordner: angeboten wird, was die Warte jeweils freigeschaltet haben. Einträge zählen
-              sofort; wer im Verein ein Konto hat, wird über die E-Mail erkannt und bekommt eine Bestätigung.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            {selbstanmeldungToken ? (
-              <SelbsteintragungLink
-                url={`${appUrl()}/eintragen/${selbstanmeldungToken}`}
-                teilText={`Tragt euch hier für Dienste ein (${alleArten.filter((a) => a.aktiv).map((a) => a.name).join(", ")})${
-                  alleArten.some((a) => a.aktiv && a.fahrgemeinschaft) ? " oder fahrt bei einem Fahrer mit" : ""
-                }:`}
-              />
-            ) : (
-              <p className="text-sm text-muted-foreground">Noch nicht aktiviert.</p>
-            )}
-            <WeitereOptionen eingeklappt={!!selbstanmeldungToken}>
-              <form action={diensteSelbstanmeldungLinkErneuern}>
-                {selbstanmeldungToken ? (
-                  <ConfirmSubmitButton
-                    className="h-11 px-4 text-sm"
-                    variant="outline"
-                    confirmText="Neuen Link generieren? Der bisherige Link funktioniert danach nicht mehr."
-                  >
-                    Link neu generieren
-                  </ConfirmSubmitButton>
-                ) : (
-                  <SubmitButton className="h-11 px-4 text-sm" variant="outline">
-                    Aktivieren
-                  </SubmitButton>
-                )}
-              </form>
-              {selbstanmeldungToken && (
-                <form action={diensteSelbstanmeldungDeaktivieren}>
-                  <ConfirmSubmitButton
-                    className="h-11 px-4 text-sm"
-                    variant="ghost"
-                    confirmText="Selbsteintragung für eigene Dienste deaktivieren? Der bisherige Link funktioniert danach nicht mehr."
-                  >
-                    Deaktivieren
-                  </ConfirmSubmitButton>
-                </form>
-              )}
-            </WeitereOptionen>
-          </CardContent>
-        </Card>
-
         {abmeldeanfragen.length > 0 && (
           <Card>
             <CardHeader>
@@ -233,6 +184,59 @@ export default async function DienstwartPage({
             />
           </CardContent>
         </Card>
+
+        <WartWeiteres offen={!selbstanmeldungToken} inhalt="Eintragungslink für eigene Dienste">
+          <Card id="selbsteintragung" className="scroll-mt-6 border-primary/40 bg-primary/5">
+            <CardHeader>
+              <CardTitle className="text-base">Öffentliche Selbsteintragung</CardTitle>
+              <CardDescription>
+                Login-freier Link, über den sich Helfer (z.B. Eltern) selbst für eure eigenen Dienste eintragen. Es ist dieselbe
+                Eintragungsseite wie für Zeitnehmer und Ordner: angeboten wird, was die Warte jeweils freigeschaltet haben. Einträge zählen
+                sofort; wer im Verein ein Konto hat, wird über die E-Mail erkannt und bekommt eine Bestätigung.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              {selbstanmeldungToken ? (
+                <SelbsteintragungLink
+                  url={`${appUrl()}/eintragen/${selbstanmeldungToken}`}
+                  teilText={`Tragt euch hier für Dienste ein (${alleArten.filter((a) => a.aktiv).map((a) => a.name).join(", ")})${
+                    alleArten.some((a) => a.aktiv && a.fahrgemeinschaft) ? " oder fahrt bei einem Fahrer mit" : ""
+                  }:`}
+                />
+              ) : (
+                <p className="text-sm text-muted-foreground">Noch nicht aktiviert.</p>
+              )}
+              <WeitereOptionen eingeklappt={!!selbstanmeldungToken}>
+                <form action={diensteSelbstanmeldungLinkErneuern}>
+                  {selbstanmeldungToken ? (
+                    <ConfirmSubmitButton
+                      className="h-11 px-4 text-sm"
+                      variant="outline"
+                      confirmText="Neuen Link generieren? Der bisherige Link funktioniert danach nicht mehr."
+                    >
+                      Link neu generieren
+                    </ConfirmSubmitButton>
+                  ) : (
+                    <SubmitButton className="h-11 px-4 text-sm" variant="outline">
+                      Aktivieren
+                    </SubmitButton>
+                  )}
+                </form>
+                {selbstanmeldungToken && (
+                  <form action={diensteSelbstanmeldungDeaktivieren}>
+                    <ConfirmSubmitButton
+                      className="h-11 px-4 text-sm"
+                      variant="ghost"
+                      confirmText="Selbsteintragung für eigene Dienste deaktivieren? Der bisherige Link funktioniert danach nicht mehr."
+                    >
+                      Deaktivieren
+                    </ConfirmSubmitButton>
+                  </form>
+                )}
+              </WeitereOptionen>
+            </CardContent>
+          </Card>
+        </WartWeiteres>
         </>
       )}
     </div>
@@ -282,12 +286,26 @@ function TerminKarte({
               {s.eingeteilt.length > 0 && (
                 <ul className="flex flex-col gap-1">
                   {s.eingeteilt.map((e) => (
-                    <li key={e.zuordnungId} className="flex flex-col gap-1">
+                    <li
+                      key={e.zuordnungId}
+                      id={e.abmeldungAngefragt ? `abmeldung-${e.zuordnungId}` : undefined}
+                      className={
+                        e.abmeldungAngefragt
+                          ? "flex scroll-mt-20 flex-col gap-1 rounded-lg border border-amber-300 bg-amber-50 p-2 dark:border-amber-700 dark:bg-amber-950/40"
+                          : "flex flex-col gap-1"
+                      }
+                    >
+                      {e.abmeldungAngefragt && (
+                        <AbmeldeanfrageHinweis
+                          zuordnungId={e.zuordnungId}
+                          genehmigen={dienstAbmeldungGenehmigen}
+                          ablehnen={dienstAbmeldungAblehnen}
+                        />
+                      )}
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="min-w-0">
                           {e.anzeigeName}
                           {e.ohneLogin ? " (ohne Login)" : ""}
-                          {e.abmeldungAngefragt && <Badge variant="warning" className="ml-2">möchte sich abmelden</Badge>}
                         </span>
                         <form action={dienstZuordnungEntfernen}>
                           <input type="hidden" name="zuordnungId" value={e.zuordnungId} />

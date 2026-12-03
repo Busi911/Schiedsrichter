@@ -27,8 +27,23 @@ describe("Startseite (ausgeliefertes HTML)", () => {
     expect(html).toContain('href="/verein/hsg-linden"');
     expect(html).toContain('href="/verein/tsg-leihgestern"');
     expect(html).toContain('href="/verein"');
-    // Die Suche steht vor der Vereins-Werbung (erster Bildschirm gehört den Fans).
-    expect(html.indexOf('aria-label="Verein suchen"')).toBeLessThan(html.indexOf("Verein kostenlos registrieren"));
+  });
+  // Die Suche steht vor der Vereins-Werbung (erster Bildschirm gehört den Fans). Der Knopftext hängt vom Datum ab (Beta bis
+  // 30.11.2026, danach „14 Tage kostenlos testen“): deshalb beide Zustände mit fester Uhrzeit, nie mit dem heutigen Datum.
+  it.each([
+    ["während der Beta", new Date("2026-11-15T12:00:00Z"), "Verein kostenlos registrieren"],
+    ["nach der Beta", new Date("2026-12-15T12:00:00Z"), "14 Tage kostenlos testen"],
+  ])("zeigt die Vereinssuche vor dem Registrier-Knopf (%s)", async (_fall, datum, knopf) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(datum);
+    try {
+      const { default: Home } = await import("./page");
+      const html = renderToStaticMarkup(await Home());
+      expect(html.indexOf(knopf)).toBeGreaterThan(-1);
+      expect(html.indexOf('aria-label="Verein suchen"')).toBeLessThan(html.indexOf(knopf));
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("enthält keine unbelegten Versprechen", async () => {
     const { default: Home } = await import("./page");

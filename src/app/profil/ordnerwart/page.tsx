@@ -54,6 +54,8 @@ import { WeitereOptionen } from "@/components/weitere-optionen";
 import { SelbsteintragungLink } from "@/components/selbsteintragung-link";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { SubmitButton } from "@/components/submit-button";
+import { WartWeiteres } from "@/components/wart-weiteres";
+import { AbmeldeanfrageHinweis } from "@/components/abmeldeanfrage-hinweis";
 import { Input } from "@/components/ui/input";
 import { WartOnboarding } from "@/components/wart-onboarding";
 import { LabeledSelect } from "@/components/labeled-select";
@@ -200,13 +202,27 @@ export default async function OrdnerwartPage({
     ? alleRelevantenTermine.filter((t) => t.mannschaftId === mannschaftFilter)
     : alleRelevantenTermine;
   const offeneAnzahl = terminePerMannschaft.filter((t) => !t.vollstaendig).length;
+  // Personen, die sich über /profil selbst wieder abmelden wollten (siehe
+  // selbstAbmelden in profil/actions.ts) — die Zuordnung besteht bewusst
+  // noch, bis hier bestätigt oder abgelehnt wird (siehe
+  // abmeldungGenehmigen/abmeldungAblehnen unten).
+  const abmeldeanfragen = termineRoh.flatMap((t) =>
+    t.zuordnungen
+      .filter((z) => z.abmeldungAngefragtAm != null)
+      .map((z) => ({ ...z, termin: t }))
+  );
+
+  // Ein Termin mit offener Abmeldeanfrage braucht eine Entscheidung: er zählt wie ein offener Termin (Filter „Nur offene“,
+  // Monat aufgeklappt), auch wenn die Besetzung formal noch vollständig ist.
+  const brauchtWart = (t: (typeof terminePerMannschaft)[number]) =>
+    !t.vollstaendig || abmeldeanfragen.some((a) => a.termin.id === t.id);
   const relevanteTermine = nurOffene
-    ? terminePerMannschaft.filter((t) => !t.vollstaendig)
+    ? terminePerMannschaft.filter(brauchtWart)
     : terminePerMannschaft;
   const monatsGruppen = gruppiereNachMonat(
     relevanteTermine,
     (t) => t.start,
-    (t) => !t.vollstaendig,
+    brauchtWart,
     jetzt()
   );
 
@@ -246,16 +262,6 @@ export default async function OrdnerwartPage({
       .map((z) => ({ ...z, termin: t }))
   );
 
-  // Personen, die sich über /profil selbst wieder abmelden wollten (siehe
-  // selbstAbmelden in profil/actions.ts) — die Zuordnung besteht bewusst
-  // noch, bis hier bestätigt oder abgelehnt wird (siehe
-  // abmeldungGenehmigen/abmeldungAblehnen unten).
-  const abmeldeanfragen = termineRoh.flatMap((t) =>
-    t.zuordnungen
-      .filter((z) => z.abmeldungAngefragtAm != null)
-      .map((z) => ({ ...z, termin: t }))
-  );
-
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-6">
       <div>
@@ -285,106 +291,43 @@ export default async function OrdnerwartPage({
         }}
       />
 
-      <Card id="selbsteintragung" className="scroll-mt-6 border-primary/40 bg-primary/5">
-        <CardHeader>
-          <CardTitle className="text-base">Öffentliche Selbsteintragung</CardTitle>
-          <CardDescription>
-            Login-freier Link, über den sich Personen (z.B. Eltern eines
-            Kaders) selbst als Ordner/Kioskdienst/Kassierer eintragen können
-            — gefiltert nach Mannschaft. Namen werden dabei automatisch mit
-            bereits angelegten Funktionsträgern abgeglichen; bei Unsicherheit
-            landet der Eintrag unten zur Bestätigung.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          {verein?.ordnerSelbstanmeldungToken ? (
-            <SelbsteintragungLink
-              url={`${appUrl()}/eintragen/${verein.ordnerSelbstanmeldungToken}`}
-              teilText="Tragt euch hier für Dienste ein (Ordner/Kioskdienst/Kassierer):"
-            />
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Noch nicht aktiviert.
-            </p>
-          )}
-          <WeitereOptionen eingeklappt={!!verein?.ordnerSelbstanmeldungToken}>
-            <form action={ordnerSelbstanmeldungLinkErneuern}>
-              {/* Langer Label-Text erzwang auf schmalen Bildschirmen
-                  horizontales Scrollen der ganzen Seite (Button-Basisklasse
-                  ist whitespace-nowrap) — siehe gleicher Kommentar in
-                  profil/zeitnehmerwart/page.tsx. */}
-              {verein?.ordnerSelbstanmeldungToken ? (
-                <ConfirmSubmitButton className="h-11 px-4 text-sm"
-                  confirmText="Neuen Link generieren? Der bisherige Link funktioniert danach nicht mehr."
-                  variant="outline"
-                >
-                  Link neu generieren
-                </ConfirmSubmitButton>
-              ) : (
-                <SubmitButton className="h-11 px-4 text-sm" variant="outline">
-                  Aktivieren
-                </SubmitButton>
-              )}
-            </form>
-            {verein?.ordnerSelbstanmeldungToken && (
-              <form action={ordnerSelbstanmeldungDeaktivieren}>
-                <ConfirmSubmitButton className="h-11 px-4 text-sm"
-                  confirmText="Selbsteintragung deaktivieren? Der bisherige Link funktioniert danach nicht mehr."
-                  variant="ghost"
-                >
-                  Deaktivieren
-                </ConfirmSubmitButton>
-              </form>
-            )}
-          </WeitereOptionen>
-        </CardContent>
-      </Card>
-
-      {mannschaftenSortiert.length > 0 && (
+      {abmeldeanfragen.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Bedarf pro Mannschaft</CardTitle>
+            <CardTitle className="text-base">
+              Abmeldeanfragen ({abmeldeanfragen.length})
+            </CardTitle>
             <CardDescription>
-              Für Mannschaften ohne eigene Heimspiele mit Publikum (z.B.
-              manche Jugend-Mannschaften) lässt sich der Ordner-/
-              Kioskdienst-/Kassierer-Bedarf hier komplett abschalten. Wirkt
-              auf alle Termine der jeweiligen Mannschaft, auch bereits
-              bestehende offene.
-            {" "}
-              Dieselbe Einstellung wie die Mannschaftsauswahl unter Einstellungen → Dienste.
+              Diese Personen möchten sich wieder abmelden — die Zuordnung
+              bleibt bestehen, bis du zustimmst oder ablehnst.
             </CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-col gap-2">
-            {mannschaftenSortiert.map((m) => {
-              const label = m.altersklasse ? `${m.name} (${m.altersklasse})` : m.name;
-              return (
-                <div
-                  key={m.id}
-                  className="flex flex-col gap-2 rounded-lg border p-2 text-sm"
-                >
-                  <span>{label}</span>
-                  <div className="flex flex-wrap gap-2">
-                    {(
-                      [
-                        ["ordner", m.ordnerBedarfDeaktiviert],
-                        ["kioskdienst", m.kioskdienstBedarfDeaktiviert],
-                        ["kassierer", m.kassiererBedarfDeaktiviert],
-                      ] as const
-                    ).map(([rolle, deaktiviert]) => (
-                      <form key={rolle} action={ordnerMannschaftBedarfUmschalten}>
-                        <input type="hidden" name="mannschaftId" value={m.id} />
-                        <input type="hidden" name="rolle" value={rolle} />
-                        <SubmitButton className="h-11 px-4 text-sm"
-                          variant={deaktiviert ? "outline" : "secondary"}
-                        >
-                          {ROLLE_LABEL[rolle]} {deaktiviert ? "deaktiviert" : "aktiv"}
-                        </SubmitButton>
-                      </form>
-                    ))}
-                  </div>
+          <CardContent className="flex flex-col gap-3">
+            {abmeldeanfragen.map((z) => (
+              <div
+                key={z.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
+              >
+                <p>
+                  <span className="font-medium">{z.name ?? z.externerName}</span> als{" "}
+                  {ROLLE_LABEL[z.funktionstraegerTyp] ?? z.funktionstraegerTyp}{" "}
+                  · {formatDateTime(z.termin.start)}
+                  {z.termin.beschreibung ? ` · ${z.termin.beschreibung}` : ""}
+                </p>
+                <div className="flex gap-2">
+                  <form action={abmeldungGenehmigen}>
+                    <input type="hidden" name="zuordnungId" value={z.id} />
+                    <SubmitButton className="h-11 px-4 text-sm">Bestätigen</SubmitButton>
+                  </form>
+                  <form action={abmeldungAblehnen}>
+                    <input type="hidden" name="zuordnungId" value={z.id} />
+                    <SubmitButton className="h-11 px-4 text-sm" variant="outline">
+                      Ablehnen
+                    </SubmitButton>
+                  </form>
                 </div>
-              );
-            })}
+              </div>
+            ))}
           </CardContent>
         </Card>
       )}
@@ -516,95 +459,6 @@ export default async function OrdnerwartPage({
         </Card>
       )}
 
-      {abmeldeanfragen.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">
-              Abmeldeanfragen ({abmeldeanfragen.length})
-            </CardTitle>
-            <CardDescription>
-              Diese Personen möchten sich wieder abmelden — die Zuordnung
-              bleibt bestehen, bis du zustimmst oder ablehnst.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            {abmeldeanfragen.map((z) => (
-              <div
-                key={z.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
-              >
-                <p>
-                  <span className="font-medium">{z.name ?? z.externerName}</span> als{" "}
-                  {ROLLE_LABEL[z.funktionstraegerTyp] ?? z.funktionstraegerTyp}{" "}
-                  · {formatDateTime(z.termin.start)}
-                  {z.termin.beschreibung ? ` · ${z.termin.beschreibung}` : ""}
-                </p>
-                <div className="flex gap-2">
-                  <form action={abmeldungGenehmigen}>
-                    <input type="hidden" name="zuordnungId" value={z.id} />
-                    <SubmitButton className="h-11 px-4 text-sm">Bestätigen</SubmitButton>
-                  </form>
-                  <form action={abmeldungAblehnen}>
-                    <input type="hidden" name="zuordnungId" value={z.id} />
-                    <SubmitButton className="h-11 px-4 text-sm" variant="outline">
-                      Ablehnen
-                    </SubmitButton>
-                  </form>
-                </div>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">
-            Ordner-/Kioskdienst-/Kassierer-Helfer im Verein
-          </CardTitle>
-          <CardDescription>
-            Anzahl bereits absolvierter Einsätze (in beiden Rollen
-            zusammen).
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {personenListe.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Keine aktiven Ordner-/Kioskdienst-/Kassierer-Helfer im Verein.{" "}
-              <Link href="/admin/funktionstraeger" className="underline">
-                Jetzt anlegen
-              </Link>
-              .
-            </p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>E-Mail</TableHead>
-                  <TableHead className="text-right">Einsätze</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {personenListe.map((s) => (
-                  <TableRow key={s.userId}>
-                    <TableCell className="font-medium">
-                      {s.name ?? "—"}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {s.email}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {s.anzahlEinsaetze}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-
       <Card id="termine" className="scroll-mt-6">
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -691,7 +545,22 @@ export default async function OrdnerwartPage({
                   {bestehende.length > 0 && (
                     <ul className="mt-2 flex flex-col gap-1">
                       {bestehende.map((z) => (
-                        <li key={z.id}>
+                        <li
+                          key={z.id}
+                          id={z.abmeldungAngefragtAm ? `abmeldung-${z.id}` : undefined}
+                          className={
+                            z.abmeldungAngefragtAm
+                              ? "scroll-mt-20 rounded-lg border border-amber-300 bg-amber-50 p-2 dark:border-amber-700 dark:bg-amber-950/40"
+                              : undefined
+                          }
+                        >
+                          {z.abmeldungAngefragtAm && (
+                            <AbmeldeanfrageHinweis
+                              zuordnungId={z.id}
+                              genehmigen={abmeldungGenehmigen}
+                              ablehnen={abmeldungAblehnen}
+                            />
+                          )}
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span>
                               {ROLLE_LABEL[z.funktionstraegerTyp] ??
@@ -878,6 +747,160 @@ export default async function OrdnerwartPage({
           />
         </CardContent>
       </Card>
+
+      <WartWeiteres offen={personenListe.length === 0 || !verein?.ordnerSelbstanmeldungToken} inhalt="Eintragungslink, Helfer im Verein, Bedarf pro Mannschaft">
+        <Card id="selbsteintragung" className="scroll-mt-6 border-primary/40 bg-primary/5">
+          <CardHeader>
+            <CardTitle className="text-base">Öffentliche Selbsteintragung</CardTitle>
+            <CardDescription>
+              Login-freier Link, über den sich Personen (z.B. Eltern eines
+              Kaders) selbst als Ordner/Kioskdienst/Kassierer eintragen können
+              — gefiltert nach Mannschaft. Namen werden dabei automatisch mit
+              bereits angelegten Funktionsträgern abgeglichen; bei Unsicherheit
+              landet der Eintrag unten zur Bestätigung.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            {verein?.ordnerSelbstanmeldungToken ? (
+              <SelbsteintragungLink
+                url={`${appUrl()}/eintragen/${verein.ordnerSelbstanmeldungToken}`}
+                teilText="Tragt euch hier für Dienste ein (Ordner/Kioskdienst/Kassierer):"
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Noch nicht aktiviert.
+              </p>
+            )}
+            <WeitereOptionen eingeklappt={!!verein?.ordnerSelbstanmeldungToken}>
+              <form action={ordnerSelbstanmeldungLinkErneuern}>
+                {/* Langer Label-Text erzwang auf schmalen Bildschirmen
+                    horizontales Scrollen der ganzen Seite (Button-Basisklasse
+                    ist whitespace-nowrap) — siehe gleicher Kommentar in
+                    profil/zeitnehmerwart/page.tsx. */}
+                {verein?.ordnerSelbstanmeldungToken ? (
+                  <ConfirmSubmitButton className="h-11 px-4 text-sm"
+                    confirmText="Neuen Link generieren? Der bisherige Link funktioniert danach nicht mehr."
+                    variant="outline"
+                  >
+                    Link neu generieren
+                  </ConfirmSubmitButton>
+                ) : (
+                  <SubmitButton className="h-11 px-4 text-sm" variant="outline">
+                    Aktivieren
+                  </SubmitButton>
+                )}
+              </form>
+              {verein?.ordnerSelbstanmeldungToken && (
+                <form action={ordnerSelbstanmeldungDeaktivieren}>
+                  <ConfirmSubmitButton className="h-11 px-4 text-sm"
+                    confirmText="Selbsteintragung deaktivieren? Der bisherige Link funktioniert danach nicht mehr."
+                    variant="ghost"
+                  >
+                    Deaktivieren
+                  </ConfirmSubmitButton>
+                </form>
+              )}
+            </WeitereOptionen>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              Ordner-/Kioskdienst-/Kassierer-Helfer im Verein
+            </CardTitle>
+            <CardDescription>
+              Anzahl bereits absolvierter Einsätze (in beiden Rollen
+              zusammen).
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {personenListe.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Keine aktiven Ordner-/Kioskdienst-/Kassierer-Helfer im Verein.{" "}
+                <Link href="/admin/funktionstraeger" className="underline">
+                  Jetzt anlegen
+                </Link>
+                .
+              </p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    <TableHead>E-Mail</TableHead>
+                    <TableHead className="text-right">Einsätze</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {personenListe.map((s) => (
+                    <TableRow key={s.userId}>
+                      <TableCell className="font-medium">
+                        {s.name ?? "—"}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {s.email}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {s.anzahlEinsaetze}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+
+        {mannschaftenSortiert.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Bedarf pro Mannschaft</CardTitle>
+              <CardDescription>
+                Für Mannschaften ohne eigene Heimspiele mit Publikum (z.B.
+                manche Jugend-Mannschaften) lässt sich der Ordner-/
+                Kioskdienst-/Kassierer-Bedarf hier komplett abschalten. Wirkt
+                auf alle Termine der jeweiligen Mannschaft, auch bereits
+                bestehende offene.
+              {" "}
+                Dieselbe Einstellung wie die Mannschaftsauswahl unter Einstellungen → Dienste.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2">
+              {mannschaftenSortiert.map((m) => {
+                const label = m.altersklasse ? `${m.name} (${m.altersklasse})` : m.name;
+                return (
+                  <div
+                    key={m.id}
+                    className="flex flex-col gap-2 rounded-lg border p-2 text-sm"
+                  >
+                    <span>{label}</span>
+                    <div className="flex flex-wrap gap-2">
+                      {(
+                        [
+                          ["ordner", m.ordnerBedarfDeaktiviert],
+                          ["kioskdienst", m.kioskdienstBedarfDeaktiviert],
+                          ["kassierer", m.kassiererBedarfDeaktiviert],
+                        ] as const
+                      ).map(([rolle, deaktiviert]) => (
+                        <form key={rolle} action={ordnerMannschaftBedarfUmschalten}>
+                          <input type="hidden" name="mannschaftId" value={m.id} />
+                          <input type="hidden" name="rolle" value={rolle} />
+                          <SubmitButton className="h-11 px-4 text-sm"
+                            variant={deaktiviert ? "outline" : "secondary"}
+                          >
+                            {ROLLE_LABEL[rolle]} {deaktiviert ? "deaktiviert" : "aktiv"}
+                          </SubmitButton>
+                        </form>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </CardContent>
+          </Card>
+        )}
+      </WartWeiteres>
     </div>
   );
 }

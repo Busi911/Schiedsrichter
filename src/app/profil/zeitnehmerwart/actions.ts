@@ -201,6 +201,7 @@ export async function zeitnehmerZuordnen(formData: FormData) {
   }
 
   revalidatePath("/profil/zeitnehmerwart");
+  revalidatePath("/admin");
   revalidatePath("/admin/kalender");
 }
 
@@ -244,6 +245,7 @@ export async function zeitnehmerOhneLoginZuordnen(formData: FormData) {
   });
 
   revalidatePath("/profil/zeitnehmerwart");
+  revalidatePath("/admin");
   revalidatePath("/admin/kalender");
 }
 
@@ -308,6 +310,7 @@ export async function zeitnehmerZuordnungEntfernen(formData: FormData) {
   }
 
   revalidatePath("/profil/zeitnehmerwart");
+  revalidatePath("/admin");
   revalidatePath("/admin/kalender");
 }
 
@@ -373,6 +376,7 @@ export async function abmeldungGenehmigen(formData: FormData) {
   }
 
   revalidatePath("/profil/zeitnehmerwart");
+  revalidatePath("/admin");
   revalidatePath("/profil");
   revalidatePath("/admin/kalender");
 }
@@ -439,6 +443,7 @@ export async function abmeldungAblehnen(formData: FormData) {
   }
 
   revalidatePath("/profil/zeitnehmerwart");
+  revalidatePath("/admin");
   revalidatePath("/profil");
   revalidatePath("/admin/kalender");
 }
@@ -473,6 +478,7 @@ export async function zeitnehmerBedarfUeberschreiben(formData: FormData) {
   );
 
   revalidatePath("/profil/zeitnehmerwart");
+  revalidatePath("/admin");
   revalidatePath("/admin/kalender");
   revalidatePath("/admin/dienste");
 }
@@ -506,6 +512,7 @@ export async function zeitnehmerMannschaftBedarfUmschalten(formData: FormData) {
   });
 
   revalidatePath("/profil/zeitnehmerwart");
+  revalidatePath("/admin");
 }
 
 // Aktiviert die öffentliche Selbsteintragung (siehe
@@ -531,6 +538,7 @@ export async function zeitnehmerSelbstanmeldungLinkErneuern() {
   });
 
   revalidatePath("/profil/zeitnehmerwart");
+  revalidatePath("/admin");
 }
 
 export async function zeitnehmerSelbstanmeldungDeaktivieren() {
@@ -544,6 +552,7 @@ export async function zeitnehmerSelbstanmeldungDeaktivieren() {
   );
 
   revalidatePath("/profil/zeitnehmerwart");
+  revalidatePath("/admin");
 }
 
 // Bestätigt (oder korrigiert) den Namensabgleich einer öffentlichen
@@ -642,6 +651,7 @@ export async function zeitnehmerVorschlagBestaetigen(formData: FormData) {
   }
 
   revalidatePath("/profil/zeitnehmerwart");
+  revalidatePath("/admin");
   revalidatePath("/admin/kalender");
 }
 
@@ -754,6 +764,7 @@ export async function zeitnehmerNeuAnlegenUndBestaetigen(formData: FormData) {
   });
 
   revalidatePath("/profil/zeitnehmerwart");
+  revalidatePath("/admin");
   revalidatePath("/admin/kalender");
   revalidatePath("/admin/funktionstraeger");
 }
@@ -919,6 +930,7 @@ export async function zeitnehmerInaktiveRolleAktivierenUndZuordnen(
   }
 
   revalidatePath("/profil/zeitnehmerwart");
+  revalidatePath("/admin");
   revalidatePath("/admin/kalender");
   revalidatePath("/admin/funktionstraeger");
 }

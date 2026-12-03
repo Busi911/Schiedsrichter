@@ -807,15 +807,14 @@ export default async function HilfePage() {
           </li>
         </ul>
         <h3 className="text-sm font-medium">Was steht darauf?</h3>
+        <p className="text-sm text-muted-foreground">
+          Oben steht nur, was eine Entscheidung braucht, darunter die Termine. Alles, was man selten braucht, ist ganz unten unter
+          „Einstellungen und Übersicht“ eingeklappt (solange die Einrichtung noch nicht fertig ist, steht der Bereich offen).
+        </p>
         <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-muted-foreground">
           <li>
-            <strong>Öffentliche Selbsteintragung</strong> (Zeitnehmer- und Ordnerwart): den login-freien Link aktivieren,
-            teilen, neu erzeugen oder abschalten (<a href="#selbsteintragung" className="font-medium underline">mehr dazu</a>).
-          </li>
-          <li>
-            <strong>Bedarf pro Mannschaft:</strong> für Mannschaften ohne eigene Helfer (z.B. manche Jugend) den Bedarf ganz
-            abschalten. Das ist derselbe Schalter wie die Mannschaftsauswahl unter{" "}
-            <a href="#bedarf" className="font-medium underline">Einstellungen → Dienste</a>.
+            <strong>Abmeldeanfragen:</strong> Personen, die doch nicht können (<a href="#abmeldungen" className="font-medium underline">mehr dazu</a>).
+            Sie stehen oben als Liste UND gelb markiert direkt bei der Person im Termin, mit „Abmeldung bestätigen“ und „Ablehnen“.
           </li>
           <li>
             <strong>Selbsteintragungen zum Bestätigen:</strong> Einträge über den öffentlichen Link, deren Name keiner
@@ -823,15 +822,16 @@ export default async function HilfePage() {
             oder neu anlegen.
           </li>
           <li>
-            <strong>Abmeldeanfragen:</strong> Personen, die doch nicht können (<a href="#abmeldungen" className="font-medium underline">mehr dazu</a>).
-          </li>
-          <li>
-            <strong>Personen im Verein</strong> mit der Zahl ihrer bisherigen Einsätze, wer oben steht, war am seltensten dran.
-          </li>
-          <li>
             <strong>Termine</strong> („x offen von y“): je Termin Personen zuordnen, ersetzen oder entfernen; der Bedarf eines
             einzelnen Termins lässt sich anpassen. Die Auswahl zeigt nur Personen, die zu dem Zeitpunkt nicht schon woanders
-            eingeteilt sind.
+            eingeteilt sind. „Nur offene anzeigen“ zeigt auch Termine mit einer offenen Abmeldeanfrage.
+          </li>
+          <li>
+            Unten eingeklappt: <strong>Öffentliche Selbsteintragung</strong> (Zeitnehmer-, Ordner- und Dienstwart: den login-freien
+            Link aktivieren, teilen, neu erzeugen oder abschalten, <a href="#selbsteintragung" className="font-medium underline">mehr dazu</a>),{" "}
+            <strong>Personen im Verein</strong> mit der Zahl ihrer bisherigen Einsätze (wer oben steht, war am seltensten dran) und{" "}
+            <strong>Bedarf pro Mannschaft</strong> (für Mannschaften ohne eigene Helfer den Bedarf ganz abschalten; derselbe Schalter
+            wie unter <a href="#bedarf" className="font-medium underline">Einstellungen → Dienste</a>).
           </li>
         </ul>
         <p className="text-sm text-muted-foreground">
@@ -928,7 +928,8 @@ export default async function HilfePage() {
         <p className="text-sm text-muted-foreground">
           Wer eingetragen ist, kann sich in seinem Profil bei dem Termin <strong>abmelden</strong>. Das ist eine Anfrage, keine
           sofortige Austragung: der zuständige Wart bekommt eine Mail, und die Anfrage steht auf seiner Wart-Seite und auf der
-          Übersicht im Admin-Bereich. Dort wird sie <strong>genehmigt</strong> (der Platz wird wieder frei und taucht in den
+          Übersicht im Admin-Bereich (alle Bereiche: Schiedsrichter, Zeitnehmer/Sekretär, Helfer, eigene Dienste). Warte und
+          Admins sehen offene Anfragen außerdem ganz oben im Profil; ein Tipp führt direkt zur Person im Termin. Dort wird sie <strong>genehmigt</strong> (der Platz wird wieder frei und taucht in den
           offenen Diensten auf) oder <strong>abgelehnt</strong>. Bis dahin bleibt die Person eingetragen und kann die Anfrage
           selbst zurückziehen. Die Schaltfläche „Abmeldung anfragen“ steht im Profil bei <strong>Meine Termine</strong> an jedem
           künftigen Termin, für den man eingeteilt ist (auch bei importierten Spielen); bei Schiedsrichtern entscheidet der
