@@ -808,8 +808,9 @@ export default async function HilfePage() {
         </ul>
         <h3 className="text-sm font-medium">Was steht darauf?</h3>
         <p className="text-sm text-muted-foreground">
-          Oben steht nur, was eine Entscheidung braucht, darunter die Termine. Alles, was man selten braucht, ist ganz unten unter
-          „Einstellungen und Übersicht“ eingeklappt (solange die Einrichtung noch nicht fertig ist, steht der Bereich offen).
+          Oben steht nur, was eine Entscheidung braucht, darunter die Termine. Alles, was man selten braucht, steht ganz unten unter
+          „Seltener gebraucht“, jeder Bereich einzeln eingeklappt (Tipp auf den Titel klappt ihn auf). Der Eintragungslink steht offen,
+          solange er noch nicht aktiviert ist.
         </p>
         <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-muted-foreground">
           <li>

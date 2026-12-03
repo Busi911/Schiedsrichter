@@ -55,7 +55,7 @@ import { WeitereOptionen } from "@/components/weitere-optionen";
 import { SelbsteintragungLink } from "@/components/selbsteintragung-link";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { SubmitButton } from "@/components/submit-button";
-import { WartWeiteres } from "@/components/wart-weiteres";
+import { EinklappKarte } from "@/components/einklapp-karte";
 import { AbmeldeanfrageHinweis } from "@/components/abmeldeanfrage-hinweis";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -868,11 +868,12 @@ export default async function ZeitnehmerwartPage({
         </CardContent>
       </Card>
 
-      <WartWeiteres offen={zeitnehmerListe.length === 0 || !verein?.zeitnehmerSelbstanmeldungToken} inhalt="Eintragungslink, Zeitnehmer/Sekretäre im Verein, Bedarf pro Mannschaft">
-        <Card id="selbsteintragung" className="scroll-mt-6 border-primary/40 bg-primary/5">
-          <CardHeader>
-            <CardTitle className="text-base">Öffentliche Selbsteintragung</CardTitle>
-            <CardDescription>
+      <div className="flex flex-col gap-3">
+        <h2 className="font-heading text-sm font-medium text-muted-foreground">Seltener gebraucht</h2>
+        <EinklappKarte id="selbsteintragung" className="border-primary/40 bg-primary/5" offen={!verein?.zeitnehmerSelbstanmeldungToken}
+          titel="Öffentliche Selbsteintragung"
+          beschreibung={
+            <>
               Login-freier Link, über den sich Personen (z.B. Eltern eines
               Kaders) selbst als Zeitnehmer/Sekretär eintragen können —
               gefiltert nach Mannschaft. Es gibt nur EINE Eintragungsseite für
@@ -881,9 +882,9 @@ export default async function ZeitnehmerwartPage({
               Links funktionieren weiter. Namen werden dabei automatisch mit
               bereits angelegten Funktionsträgern abgeglichen; bei Unsicherheit
               landet der Eintrag unten zur Bestätigung.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
+            </>
+          }
+        >
             {verein?.zeitnehmerSelbstanmeldungToken ? (
               <SelbsteintragungLink
                 url={`${appUrl()}/eintragen/${verein.zeitnehmerSelbstanmeldungToken}`}
@@ -925,20 +926,17 @@ export default async function ZeitnehmerwartPage({
                 </form>
               )}
             </WeitereOptionen>
-          </CardContent>
-        </Card>
+        </EinklappKarte>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">
-              Zeitnehmer/Sekretäre im Verein
-            </CardTitle>
-            <CardDescription>
+        <EinklappKarte
+          titel="Zeitnehmer/Sekretäre und ihre Einsätze"
+          beschreibung={
+            <>
               Anzahl bereits absolvierter Einsätze (in beiden Rollen
               zusammen).
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+            </>
+          }
+        >
             {zeitnehmerListe.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 Keine aktiven Zeitnehmer/Sekretäre im Verein.{" "}
@@ -976,14 +974,13 @@ export default async function ZeitnehmerwartPage({
                 </TableBody>
               </Table>
             )}
-          </CardContent>
-        </Card>
+        </EinklappKarte>
 
         {mannschaftenSortiert.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Bedarf pro Mannschaft</CardTitle>
-              <CardDescription>
+          <EinklappKarte
+            titel="Bedarf pro Mannschaft"
+            beschreibung={
+              <>
                 Für Mannschaften, die grundsätzlich keinen eigenen Zeitnehmer/
                 Sekretär brauchen (z.B. manche Jugend-Mannschaften), lässt sich
                 der Bedarf hier komplett abschalten — wirkt auf alle Termine
@@ -992,9 +989,9 @@ export default async function ZeitnehmerwartPage({
                 Terminen) geht weiterhin vor.
               {" "}
                 Dieselbe Einstellung wie die Mannschaftsauswahl unter Einstellungen → Dienste.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-2">
+              </>
+            }
+          >
               {mannschaftenSortiert.map((m) => (
                 <div
                   key={m.id}
@@ -1011,10 +1008,9 @@ export default async function ZeitnehmerwartPage({
                   </form>
                 </div>
               ))}
-            </CardContent>
-          </Card>
+          </EinklappKarte>
         )}
-      </WartWeiteres>
+      </div>
     </div>
   );
 }

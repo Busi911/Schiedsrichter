@@ -54,7 +54,7 @@ import { WeitereOptionen } from "@/components/weitere-optionen";
 import { SelbsteintragungLink } from "@/components/selbsteintragung-link";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { SubmitButton } from "@/components/submit-button";
-import { WartWeiteres } from "@/components/wart-weiteres";
+import { EinklappKarte } from "@/components/einklapp-karte";
 import { AbmeldeanfrageHinweis } from "@/components/abmeldeanfrage-hinweis";
 import { Input } from "@/components/ui/input";
 import { WartOnboarding } from "@/components/wart-onboarding";
@@ -748,19 +748,20 @@ export default async function OrdnerwartPage({
         </CardContent>
       </Card>
 
-      <WartWeiteres offen={personenListe.length === 0 || !verein?.ordnerSelbstanmeldungToken} inhalt="Eintragungslink, Helfer im Verein, Bedarf pro Mannschaft">
-        <Card id="selbsteintragung" className="scroll-mt-6 border-primary/40 bg-primary/5">
-          <CardHeader>
-            <CardTitle className="text-base">Öffentliche Selbsteintragung</CardTitle>
-            <CardDescription>
+      <div className="flex flex-col gap-3">
+        <h2 className="font-heading text-sm font-medium text-muted-foreground">Seltener gebraucht</h2>
+        <EinklappKarte id="selbsteintragung" className="border-primary/40 bg-primary/5" offen={!verein?.ordnerSelbstanmeldungToken}
+          titel="Öffentliche Selbsteintragung"
+          beschreibung={
+            <>
               Login-freier Link, über den sich Personen (z.B. Eltern eines
               Kaders) selbst als Ordner/Kioskdienst/Kassierer eintragen können
               — gefiltert nach Mannschaft. Namen werden dabei automatisch mit
               bereits angelegten Funktionsträgern abgeglichen; bei Unsicherheit
               landet der Eintrag unten zur Bestätigung.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
+            </>
+          }
+        >
             {verein?.ordnerSelbstanmeldungToken ? (
               <SelbsteintragungLink
                 url={`${appUrl()}/eintragen/${verein.ordnerSelbstanmeldungToken}`}
@@ -801,20 +802,17 @@ export default async function OrdnerwartPage({
                 </form>
               )}
             </WeitereOptionen>
-          </CardContent>
-        </Card>
+        </EinklappKarte>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">
-              Ordner-/Kioskdienst-/Kassierer-Helfer im Verein
-            </CardTitle>
-            <CardDescription>
+        <EinklappKarte
+          titel="Helfer im Verein und ihre Einsätze"
+          beschreibung={
+            <>
               Anzahl bereits absolvierter Einsätze (in beiden Rollen
               zusammen).
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+            </>
+          }
+        >
             {personenListe.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 Keine aktiven Ordner-/Kioskdienst-/Kassierer-Helfer im Verein.{" "}
@@ -849,14 +847,13 @@ export default async function OrdnerwartPage({
                 </TableBody>
               </Table>
             )}
-          </CardContent>
-        </Card>
+        </EinklappKarte>
 
         {mannschaftenSortiert.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Bedarf pro Mannschaft</CardTitle>
-              <CardDescription>
+          <EinklappKarte
+            titel="Bedarf pro Mannschaft"
+            beschreibung={
+              <>
                 Für Mannschaften ohne eigene Heimspiele mit Publikum (z.B.
                 manche Jugend-Mannschaften) lässt sich der Ordner-/
                 Kioskdienst-/Kassierer-Bedarf hier komplett abschalten. Wirkt
@@ -864,9 +861,9 @@ export default async function OrdnerwartPage({
                 bestehende offene.
               {" "}
                 Dieselbe Einstellung wie die Mannschaftsauswahl unter Einstellungen → Dienste.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-2">
+              </>
+            }
+          >
               {mannschaftenSortiert.map((m) => {
                 const label = m.altersklasse ? `${m.name} (${m.altersklasse})` : m.name;
                 return (
@@ -897,10 +894,9 @@ export default async function OrdnerwartPage({
                   </div>
                 );
               })}
-            </CardContent>
-          </Card>
+          </EinklappKarte>
         )}
-      </WartWeiteres>
+      </div>
     </div>
   );
 }
