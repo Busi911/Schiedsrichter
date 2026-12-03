@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Die Registrierung prüft zuerst, ob es den Verein (egal in welchem Zustand) schon gibt: nichts wird still doppelt angelegt.
 const mocks = vi.hoisted(() => ({
@@ -37,7 +37,15 @@ function formular(extra: Record<string, string> = {}): FormData {
 
 const treffer = [{ id: "v1", name: "HSG Dutenhofen/Münchholzhausen", zustand: "aktiv" as const }];
 
+// Feste Uhrzeit in der Beta (bis 30.11.2026): danach ist die Rechnungs-E-Mail Pflicht und „kostenpflichtig“ wäre true.
+// Diese Tests prüfen die Duplikat-Rückfrage, nicht die Konditionen; ohne feste Uhr wurden sie am 01.12.2026 rot.
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-15T12:00:00Z"));
   vi.clearAllMocks();
   mocks.findeAehnlicheVereine.mockResolvedValue([]);
 });
