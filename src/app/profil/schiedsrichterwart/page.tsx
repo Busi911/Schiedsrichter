@@ -44,7 +44,7 @@ import { MonatsgruppenListe } from "@/components/monatsgruppen-liste";
 import { gruppiereNachMonat, jetzt } from "@/lib/monats-gruppierung";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { SubmitButton } from "@/components/submit-button";
-import { WartWeiteres } from "@/components/wart-weiteres";
+import { EinklappKarte } from "@/components/einklapp-karte";
 import { AbmeldeanfrageHinweis } from "@/components/abmeldeanfrage-hinweis";
 import { Input } from "@/components/ui/input";
 import { WartOnboarding } from "@/components/wart-onboarding";
@@ -566,17 +566,18 @@ export default async function SchiedsrichterwartPage({
         </CardContent>
       </Card>
 
-      <WartWeiteres offen={false} inhalt="Schiedsrichter im Verein und ihre Einsätze">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Schiedsrichter im Verein</CardTitle>
-            <CardDescription>
+      <div className="flex flex-col gap-3">
+        <h2 className="font-heading text-sm font-medium text-muted-foreground">Seltener gebraucht</h2>
+        <EinklappKarte
+          titel="Schiedsrichter im Verein und ihre Einsätze"
+          beschreibung={
+            <>
               Anzahl bereits absolvierter Einsätze (ICS-Feed sowie selbst
               zugeordnete Freundschaftsspiele/Turniere/Rundenspiele), aufsteigend
               sortiert — wer oben steht, hat am wenigsten gepfiffen.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+            </>
+          }
+        >
             {schiedsrichterListe.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 Keine aktiven Schiedsrichter im Verein.{" "}
@@ -615,9 +616,8 @@ export default async function SchiedsrichterwartPage({
                 </TableBody>
               </Table>
             )}
-          </CardContent>
-        </Card>
-      </WartWeiteres>
+        </EinklappKarte>
+      </div>
     </div>
   );
 }

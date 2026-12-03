@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { SubmitButton } from "@/components/submit-button";
-import { WartWeiteres } from "@/components/wart-weiteres";
+import { EinklappKarte } from "@/components/einklapp-karte";
 import { AbmeldeanfrageHinweis } from "@/components/abmeldeanfrage-hinweis";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { DisclosureSummary } from "@/components/disclosure-summary";
@@ -185,17 +185,18 @@ export default async function DienstwartPage({
           </CardContent>
         </Card>
 
-        <WartWeiteres offen={!selbstanmeldungToken} inhalt="Eintragungslink für eigene Dienste">
-          <Card id="selbsteintragung" className="scroll-mt-6 border-primary/40 bg-primary/5">
-            <CardHeader>
-              <CardTitle className="text-base">Öffentliche Selbsteintragung</CardTitle>
-              <CardDescription>
+        <div className="flex flex-col gap-3">
+        <h2 className="font-heading text-sm font-medium text-muted-foreground">Seltener gebraucht</h2>
+          <EinklappKarte id="selbsteintragung" className="border-primary/40 bg-primary/5" offen={!selbstanmeldungToken}
+            titel="Öffentliche Selbsteintragung"
+            beschreibung={
+              <>
                 Login-freier Link, über den sich Helfer (z.B. Eltern) selbst für eure eigenen Dienste eintragen. Es ist dieselbe
                 Eintragungsseite wie für Zeitnehmer und Ordner: angeboten wird, was die Warte jeweils freigeschaltet haben. Einträge zählen
                 sofort; wer im Verein ein Konto hat, wird über die E-Mail erkannt und bekommt eine Bestätigung.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3">
+              </>
+            }
+          >
               {selbstanmeldungToken ? (
                 <SelbsteintragungLink
                   url={`${appUrl()}/eintragen/${selbstanmeldungToken}`}
@@ -234,9 +235,8 @@ export default async function DienstwartPage({
                   </form>
                 )}
               </WeitereOptionen>
-            </CardContent>
-          </Card>
-        </WartWeiteres>
+          </EinklappKarte>
+        </div>
         </>
       )}
     </div>
