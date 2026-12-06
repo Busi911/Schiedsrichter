@@ -890,6 +890,13 @@
       "when": 1796577561297,
       "tag": "0126_spiel_aenderung_ausstehend",
       "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1796593075499,
+      "tag": "0127_zusatzquelle_mannschaften",
+      "breakpoints": true
     }
   ]
 }

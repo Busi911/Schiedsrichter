@@ -14,7 +14,7 @@ import {
 import { tagKey } from "@/lib/kalender";
 import { parseClubTeams } from "./parsers/club-teams";
 import { parseFreundschaftsGruppe } from "./parsers/freundschaft";
-import { beschreibeZusatzVerein, passtZumZusatzFilter } from "./zusatzquellen";
+import { beschreibeZusatzVerein, parseMannschaftsAuswahl, passtZumZusatzFilter, schluesselLabel } from "./zusatzquellen";
 import { parseGroupPage } from "./parsers/group-page";
 import { parseTeamPortrait } from "./parsers/team-portrait";
 import { parseSpielTabellen } from "./parsers/spielzeilen";
@@ -444,6 +444,7 @@ export async function synchronisiereStruktur(
     .map((team) => ({ team, vereinsname }));
   // Je Zusatzquelle: Bezeichnung -> übernommene Mannschaftsnamen (für die Meldung)
   const zusatzUebernommen = new Map<string, string[]>();
+  const zusatzMitAuswahl = new Set<string>();
   let zusatzFehler = false;
   const zusatzquellen = (
     await db.query.ligaVereinZusatzquellen.findMany({
@@ -463,13 +464,16 @@ export async function synchronisiereStruktur(
       const saisonTeams = zClub.daten.teams.filter((t) => t.regulaer && t.saison === saison);
       // Kategorie (und Namensteil in der Vereinsliste) sofort; der Namensteil
       // wird sonst später gegen den Namen in der Gruppentabelle geprüft.
-      const kategorieTreffer = saisonTeams.filter((t) =>
-        passtZumZusatzFilter(t, { kategorien: z.kategorien, nameEnthaelt: null })
-      );
+      // Angehakte Mannschaften (z.mannschaften) gehen vor: genau diese, ohne Namensprüfung in der Gruppentabelle.
+      const auswahl = parseMannschaftsAuswahl(z.mannschaften);
+      const kategorieTreffer = auswahl.length
+        ? saisonTeams.filter((t) => passtZumZusatzFilter(t, z))
+        : saisonTeams.filter((t) => passtZumZusatzFilter(t, { kategorien: z.kategorien, nameEnthaelt: null }));
       const zName = zClub.daten.vereinsname ?? bezeichnung;
       zusatzUebernommen.set(bezeichnung, []);
+      if (auswahl.length > 0) zusatzMitAuswahl.add(bezeichnung);
       for (const team of kategorieTreffer) {
-        const inListe = passtZumZusatzFilter(team, z);
+        const inListe = auswahl.length > 0 || passtZumZusatzFilter(team, z);
         eintraege.push({
           team,
           vereinsname: zName,
@@ -477,7 +481,16 @@ export async function synchronisiereStruktur(
           pruefeName: !inListe && z.nameEnthaelt ? z.nameEnthaelt : undefined,
         });
       }
-      if (kategorieTreffer.length === 0) {
+      if (auswahl.length > 0) {
+        const gefunden = new Set(kategorieTreffer.map((t) => normalisiereMannschaft(t.mannschaftsname, t.ligaName).schluessel));
+        const fehlend = auswahl.filter((k) => !gefunden.has(k));
+        if (fehlend.length > 0) {
+          lauf.warn(
+            `Zusatzquelle ${bezeichnung}: ${fehlend.length} angehakte Mannschaft(en) in Saison ${saison} nicht mehr gefunden ` +
+              `(${fehlend.map(schluesselLabel).join(", ")}) – bitte in den Einstellungen neu auswählen`
+          );
+        }
+      } else if (kategorieTreffer.length === 0) {
         lauf.warn(
           `Zusatzquelle ${bezeichnung}: 0 Mannschaft(en) übernommen – Filter prüfen: ` +
             beschreibeZusatzVerein(zClub.daten.teams, saison, z)
@@ -656,7 +669,9 @@ export async function synchronisiereStruktur(
       lauf.warn(`Zusatzquelle ${quelleName}: ${namen.length} Mannschaft(en) übernommen (${namen.join(", ")})`);
     } else if (!lauf.meldungen.some((m) => m.startsWith(`Zusatzquelle ${quelleName}: 0 Mannschaft`))) {
       lauf.warn(
-        `Zusatzquelle ${quelleName}: 0 Mannschaft(en) übernommen – die Kategorie passt, aber kein Name in der Gruppentabelle enthält den Namensteil`
+        zusatzMitAuswahl.has(quelleName)
+          ? `Zusatzquelle ${quelleName}: 0 Mannschaft(en) übernommen – keine der angehakten Mannschaften ist in dieser Saison gemeldet`
+          : `Zusatzquelle ${quelleName}: 0 Mannschaft(en) übernommen – die Kategorie passt, aber kein Name in der Gruppentabelle enthält den Namensteil`
       );
     }
   }

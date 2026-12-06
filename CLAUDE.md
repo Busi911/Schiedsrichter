@@ -287,6 +287,14 @@ umbrechenden Zeile).
   Verein gehört, `teamUebernehmen`) und dieselbe Zusatzquelle mit
   `handball_net_club_id` (Teamliste des Partnervereins, gefiltert über
   Kategorie/Namensteil, `passtZumHnetFilter`).
+  **Mannschaften anhaken (06.12.2026, Kategorie + Namensteil reichten bei Spielgemeinschaften nicht):**
+  `liga_verein_zusatzquelle.mannschaften` (Migration 0127, kommagetrennte Mannschaftsschlüssel aus
+  `normalisiereMannschaft`/`normalisiereHnetTeam`, z.B. `jugend_maennlich:C::2`, saisonübergreifend stabil). Gesetzt =
+  NUR diese Mannschaften, Kategorie/Namensteil gelten dann nicht (`passtZumZusatzFilter`, `passtZumHnetFilter`);
+  neue Zusatzquellen speichern nur noch die Auswahl, alte Filter bleiben wirksam. Liste zum Anhaken:
+  `ladePartnerMannschaften` (`lib/zusatzquelle-mannschaften.ts`, liest nur) über die Action `zusatzMannschaftenLaden`,
+  UI `components/zusatzquelle-formular.tsx` (auch „Mannschaften ändern“). Nicht mehr gemeldete angehakte Mannschaften
+  meldet der Struktur-Sync als Warnung. Grenze: zwei Mannschaften mit identischem Schlüssel lassen sich nicht trennen.
 - **Freundschaftsspiele/Turniere (nuLiga „… FS …“) — ZUKÜNFTIGES FEATURE, derzeit
   abgeschaltet** (`FREUNDSCHAFTSSPIELE_AKTIV = false` in `nuliga/sync.ts`; Code und
   Tests bleiben, bereits geladene Daten bleiben bestehen). In der Vereinsliste

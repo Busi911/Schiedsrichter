@@ -448,6 +448,12 @@ describe("passtZumHnetFilter (Partnerverein bei handball.net)", () => {
     expect(passtZumHnetFilter(team("JSG Anders", "w", "B-JUGEND", "TSF Heuchelheim"), f)).toBe(true);
     expect(passtZumHnetFilter(team("JSG Anders", "w", "B-JUGEND"), f)).toBe(false);
   });
+  it("angehakte Mannschaften gehen vor Kategorie und Namensteil", () => {
+    const f = { kategorien: "damen", nameEnthaelt: "nirgendwo", mannschaften: "jugend_maennlich:B::2" };
+    expect(passtZumHnetFilter(team("JSG Test 2", "m", "B-JUGEND"), f)).toBe(true);
+    expect(passtZumHnetFilter(team("JSG Test", "m", "B-JUGEND"), f)).toBe(false);
+    expect(passtZumHnetFilter(team("JSG Test 2", "w", "B-JUGEND"), f)).toBe(false);
+  });
 });
 
 

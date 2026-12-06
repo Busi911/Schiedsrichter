@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { beschreibeZusatzVerein, parseKategorien, passtZumZusatzFilter } from "./zusatzquellen";
+import {
+  baueAuswahlListe,
+  bereinigeMannschaftsAuswahl,
+  beschreibeZusatzVerein,
+  parseKategorien,
+  parseMannschaftsAuswahl,
+  passtZumZusatzFilter,
+  pruefeZusatzClubId,
+  schluesselLabel,
+} from "./zusatzquellen";
 
 const team = (mannschaftsname: string, ligaName: string) => ({ mannschaftsname, ligaName });
 
@@ -55,5 +64,56 @@ describe("beschreibeZusatzVerein", () => {
       "keine reguläre Mannschaft in Saison 2026/27"
     );
     expect(beschreibeZusatzVerein([], "2026/27", { kategorien: "", nameEnthaelt: null })).toContain("leer");
+  });
+});
+
+describe("Angehakte Mannschaften", () => {
+  it("nur angehakte Schlüssel, Kategorie und Namensteil gelten dann nicht", () => {
+    const f = { kategorien: "damen", nameEnthaelt: "nirgendwo", mannschaften: "jugend_maennlich:C::1,jugend_maennlich:A::1" };
+    expect(passtZumZusatzFilter(team("männliche Jugend C", "männliche C-Jugend Bezirksoberliga"), f)).toBe(true);
+    expect(passtZumZusatzFilter(team("männliche Jugend C II", "männliche C-Jugend Bezirksliga"), f)).toBe(false);
+    expect(passtZumZusatzFilter(team("männliche Jugend B", "männliche B-Jugend Bezirksliga"), f)).toBe(false);
+    expect(passtZumZusatzFilter(team("entfällt: männliche Jugend A", "männliche A-Jugend Bezirksliga"), f)).toBe(false);
+  });
+
+  it("leere Auswahl = bisheriger Filter", () => {
+    const f = { kategorien: "jugend_maennlich", nameEnthaelt: null, mannschaften: "" };
+    expect(passtZumZusatzFilter(team("männliche Jugend B", "männliche B-Jugend Bezirksliga"), f)).toBe(true);
+  });
+
+  it("liest und bereinigt Schlüssel (nur gültige, ohne Doppelte)", () => {
+    expect(parseMannschaftsAuswahl("jugend_maennlich:C::2, kaputt, jugend_maennlich:C::2,kinder::maxi:1")).toEqual([
+      "jugend_maennlich:C::2",
+      "kinder::maxi:1",
+    ]);
+    expect(bereinigeMannschaftsAuswahl(["herren:::1", "herren:::1", 5, "<script>"])).toEqual(["herren:::1"]);
+    expect(bereinigeMannschaftsAuswahl(Array.from({ length: 60 }, (_, i) => `herren:::${i % 99}`)).length).toBeLessThanOrEqual(40);
+  });
+
+  it("lesbare Namen zu Schlüsseln", () => {
+    expect(schluesselLabel("jugend_maennlich:C::2")).toBe("männliche Jugend C 2");
+    expect(schluesselLabel("jugend_weiblich:A::1")).toBe("weibliche Jugend A");
+    expect(schluesselLabel("herren:::1")).toBe("Männer");
+  });
+
+  it("Auswahlliste: je Schlüssel einmal, Ligen gesammelt, sortiert, ohne Entfallene", () => {
+    const liste = baueAuswahlListe([
+      { name: "männliche Jugend C II", ligaName: "Bezirksliga", schluessel: "jugend_maennlich:C::2" },
+      { name: "Männer", ligaName: "Landesliga", schluessel: "herren:::1" },
+      { name: "männliche Jugend C", ligaName: "Oberliga", schluessel: "jugend_maennlich:C::1" },
+      { name: "männliche Jugend C", ligaName: "Pokal", schluessel: "jugend_maennlich:C::1" },
+      { name: "männliche Jugend A", ligaName: "Oberliga", schluessel: "jugend_maennlich:A::1", entfaellt: true },
+    ]);
+    expect(liste.map((m) => m.schluessel)).toEqual(["herren:::1", "jugend_maennlich:C::1", "jugend_maennlich:C::2"]);
+    expect(liste[1].ligen).toEqual(["Oberliga", "Pokal"]);
+  });
+
+  it("prüft die Vereins-ID", () => {
+    const eigene = { nuligaClubId: "69723", handballNetClubId: "abc123" };
+    expect(pruefeZusatzClubId("nuliga", "38447", eigene)).toBeNull();
+    expect(pruefeZusatzClubId("nuliga", "69723", eigene)).toContain("eigenen Vereins");
+    expect(pruefeZusatzClubId("nuliga", "x1", eigene)).toContain("Ziffern");
+    expect(pruefeZusatzClubId("handball_net", "0b8y490", eigene)).toBeNull();
+    expect(pruefeZusatzClubId("handball_net", "a!", eigene)).toContain("Buchstaben");
   });
 });

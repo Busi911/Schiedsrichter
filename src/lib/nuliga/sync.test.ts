@@ -529,6 +529,23 @@ describe.skipIf(!ADMIN_URL)("nuLiga-Sync: Zusatzquelle (Partnerverein, Postgres)
     await db.delete(schema.ligaVereinZusatzquellen).where(eq(schema.ligaVereinZusatzquellen.ligaVereinId, id));
     await synchronisiereStruktur(id, { db, holeHtml });
     expect(await slugs(id)).not.toContain("maennliche-e");
+
+    // Angehakte Mannschaften (06.12.2026): genau diese, Kategorie und Namensteil gelten nicht. Die männliche D-Jugend II
+    // wird ohne Namensprüfung übernommen, ein angehakter, nicht mehr gemeldeter Schlüssel wird gemeldet.
+    await db.insert(schema.ligaVereinZusatzquellen).values({
+      ligaVereinId: id,
+      nuligaClubId: "999",
+      bezeichnung: "Auswahl",
+      kategorien: "damen",
+      nameEnthaelt: "Nirgendwo",
+      mannschaften: "jugend_maennlich:E::1,jugend_maennlich:A::3",
+    });
+    const rAuswahl = await synchronisiereStruktur(id, { db, holeHtml });
+    expect(rAuswahl.meldungen.some((m) => m.includes("Zusatzquelle Auswahl: 1 Mannschaft(en) übernommen"))).toBe(true);
+    expect(rAuswahl.meldungen.some((m) => m.includes("1 angehakte Mannschaft(en)") && m.includes("männliche Jugend A 3"))).toBe(true);
+    const mitAuswahl = await slugs(id);
+    expect(mitAuswahl).toContain("maennliche-e");
+    expect(mitAuswahl).toHaveLength(7);
   });
 });
 
