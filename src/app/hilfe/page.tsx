@@ -431,6 +431,13 @@ export default async function HilfePage() {
           werden nie von selbst übernommen.
         </p>
         <p className="text-sm text-muted-foreground">
+          <strong>Kooperation ohne Spielgemeinschaft:</strong> Melden in den jungen Jahrgängen beide Vereine eigene Mannschaften
+          (die vielleicht sogar gegeneinander spielen), könnt ihr die Mannschaften des Partners genauso anhaken. Hat er eine
+          Mannschaft mit derselben Bezeichnung wie ihr, z.B. beide eine „männliche Jugend D“, erscheint sie getrennt mit dem
+          Partnernamen dahinter, z.B. „männliche Jugend D (TSV Bieber)“. Als Name gilt eure Bezeichnung des Partnervereins.
+          Spielen beide gegeneinander, steht das Spiel einmal in der Liste.
+        </p>
+        <p className="text-sm text-muted-foreground">
           Einzelne DHB-Mannschaften (handball.net), die nicht automatisch gefunden werden, tragt ihr dort als{" "}
           <strong>handball.net-Team-IDs</strong> ein (siehe oben).
         </p>

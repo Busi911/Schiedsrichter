@@ -294,7 +294,12 @@ umbrechenden Zeile).
   neue Zusatzquellen speichern nur noch die Auswahl, alte Filter bleiben wirksam. Liste zum Anhaken:
   `ladePartnerMannschaften` (`lib/zusatzquelle-mannschaften.ts`, liest nur) über die Action `zusatzMannschaftenLaden`,
   UI `components/zusatzquelle-formular.tsx` (auch „Mannschaften ändern“). Nicht mehr gemeldete angehakte Mannschaften
-  meldet der Struktur-Sync als Warnung. Grenze: zwei Mannschaften mit identischem Schlüssel lassen sich nicht trennen.
+  meldet der Struktur-Sync als Warnung. Grenze: zwei Mannschaften mit identischem Schlüssel IM SELBEN Verein lassen sich nicht trennen.
+  **Kooperation ohne Spielgemeinschaft (06.12.2026):** hat eine Zusatzquellen-Mannschaft (nuLiga) denselben Schlüssel wie eine
+  eigene, wird sie nicht mehr als „doppelt“ übersprungen, sondern getrennt geführt: Schlüssel `<schluessel>~<clubId>`,
+  Name/Slug mit der Bezeichnung der Zusatzquelle (`getrennteZusatzMannschaft`); eigene Mannschaften stehen in `eintraege`
+  zuerst und behalten immer den reinen Schlüssel. Doppelt innerhalb derselben Herkunft bleibt übersprungen. handball.net
+  führt so etwas noch NICHT getrennt (gleicher Schlüssel = dieselbe Mannschaft).
 - **Freundschaftsspiele/Turniere (nuLiga „… FS …“) — ZUKÜNFTIGES FEATURE, derzeit
   abgeschaltet** (`FREUNDSCHAFTSSPIELE_AKTIV = false` in `nuliga/sync.ts`; Code und
   Tests bleiben, bereits geladene Daten bleiben bestehen). In der Vereinsliste

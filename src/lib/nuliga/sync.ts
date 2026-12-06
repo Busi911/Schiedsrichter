@@ -14,7 +14,7 @@ import {
 import { tagKey } from "@/lib/kalender";
 import { parseClubTeams } from "./parsers/club-teams";
 import { parseFreundschaftsGruppe } from "./parsers/freundschaft";
-import { beschreibeZusatzVerein, parseMannschaftsAuswahl, passtZumZusatzFilter, schluesselLabel } from "./zusatzquellen";
+import { beschreibeZusatzVerein, getrennteZusatzMannschaft, parseMannschaftsAuswahl, passtZumZusatzFilter, schluesselLabel } from "./zusatzquellen";
 import { parseGroupPage } from "./parsers/group-page";
 import { parseTeamPortrait } from "./parsers/team-portrait";
 import { parseSpielTabellen } from "./parsers/spielzeilen";
@@ -438,6 +438,8 @@ export async function synchronisiereStruktur(
     // der Vereinsliste des Partnervereins oft nicht), und die Quelle für die Meldung.
     pruefeName?: string;
     quelle?: string;
+    // Nur Zusatzquellen: Vereins-ID des Partnervereins (trennt gleich heißende Mannschaften, s.u.).
+    quelleClubId?: string;
   };
   const eintraege: Eintrag[] = club.daten.teams
     .filter((t) => t.regulaer && t.saison === saison)
@@ -478,6 +480,7 @@ export async function synchronisiereStruktur(
           team,
           vereinsname: zName,
           quelle: bezeichnung,
+          quelleClubId: z.nuligaClubId,
           pruefeName: !inListe && z.nameEnthaelt ? z.nameEnthaelt : undefined,
         });
       }
@@ -544,8 +547,9 @@ export async function synchronisiereStruktur(
 
   // Mannschaften + Teilnahmen
   const gesehen: string[] = [];
-  const belegteSchluessel = new Set<string>();
-  for (const { team, vereinsname: quellenName, pruefeName, quelle } of eintraege) {
+  // Schlüssel -> Herkunft ("" = eigener Verein, sonst Vereins-ID der Zusatzquelle).
+  const belegteSchluessel = new Map<string, string>();
+  for (const { team, vereinsname: quellenName, pruefeName, quelle, quelleClubId } of eintraege) {
     const norm = normalisiereMannschaft(team.mannschaftsname, team.ligaName);
     if (norm.entfaellt) continue;
     if (pruefeName) {
@@ -558,22 +562,33 @@ export async function synchronisiereStruktur(
       const tabellenName = g.tabelle.find((z) => z.teamtableId === tt)?.mannschaft ?? "";
       if (!tabellenName.toLowerCase().includes(pruefeName.trim().toLowerCase())) continue;
     }
-    if (belegteSchluessel.has(norm.schluessel)) {
+    // Gleicher Schlüssel aus einem ANDEREN Verein (Kooperation: in den jungen Jahrgängen melden beide Vereine eigene
+    // Mannschaften, die sogar gegeneinander spielen, Betreiber 06.12.2026): getrennt führen statt überspringen.
+    let schluessel = norm.schluessel;
+    let slugBasis = norm.slug;
+    let anzeigename = norm.anzeigename;
+    const herkunft = quelleClubId ?? "";
+    const belegtVon = belegteSchluessel.get(schluessel);
+    if (belegtVon !== undefined && belegtVon !== herkunft && quelleClubId) {
+      const zusatzName = quelle && quelle !== quelleClubId ? quelle : quellenName;
+      ({ schluessel, slugBasis, anzeigename } = getrennteZusatzMannschaft(norm, quelleClubId, zusatzName));
+    }
+    if (belegteSchluessel.has(schluessel)) {
       lauf.warn(`Doppelte Mannschaft "${team.mannschaftsname}" übersprungen`);
       continue;
     }
-    belegteSchluessel.add(norm.schluessel);
+    belegteSchluessel.set(schluessel, herkunft);
     if (quelle) zusatzUebernommen.get(quelle)?.push(team.mannschaftsname);
     const gruppe = gruppen.get(team.gruppenId)!;
 
     let mannschaft = await db.query.ligaMannschaften.findFirst({
       where: and(
         eq(ligaMannschaften.ligaVereinId, ligaVereinId),
-        eq(ligaMannschaften.schluessel, norm.schluessel)
+        eq(ligaMannschaften.schluessel, schluessel)
       ),
     });
     const stammdaten = {
-      name: norm.anzeigename,
+      name: anzeigename,
       kategorie: norm.kategorie,
       geschlecht: norm.geschlecht,
       altersklasse: norm.altersklasse,
@@ -584,7 +599,7 @@ export async function synchronisiereStruktur(
     if (mannschaft) {
       await db.update(ligaMannschaften).set(stammdaten).where(eq(ligaMannschaften.id, mannschaft.id));
     } else {
-      let slug = norm.slug;
+      let slug = slugBasis;
       for (
         let i = 2;
         await db.query.ligaMannschaften.findFirst({
@@ -592,11 +607,11 @@ export async function synchronisiereStruktur(
         });
         i++
       ) {
-        slug = `${norm.slug}-${i}`;
+        slug = `${slugBasis}-${i}`;
       }
       [mannschaft] = await db
         .insert(ligaMannschaften)
-        .values({ ligaVereinId, slug, schluessel: norm.schluessel, ...stammdaten })
+        .values({ ligaVereinId, slug, schluessel, ...stammdaten })
         .returning();
       lauf.neu++;
     }

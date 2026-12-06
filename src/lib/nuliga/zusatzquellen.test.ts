@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  getrennteZusatzMannschaft,
   istNurErgaenzung,
   baueAuswahlListe,
   bereinigeMannschaftsAuswahl,
@@ -134,5 +135,16 @@ describe("istNurErgaenzung (Hinzufügen trotz Stammdaten-Sperre)", () => {
   });
   it("Umstellen eines alten Kategorie-/Namensfilters ist keine Ergänzung", () => {
     expect(istNurErgaenzung({ mannschaften: null }, ["jugend_maennlich:C::1"])).toBe(false);
+  });
+});
+
+describe("getrennteZusatzMannschaft (Kooperation ohne Spielgemeinschaft)", () => {
+  it("hängt Vereins-ID an den Schlüssel und den Partner an Name und Slug", () => {
+    expect(
+      getrennteZusatzMannschaft({ schluessel: "jugend_maennlich:D::1", slug: "maennliche-d", anzeigename: "männliche Jugend D" }, "38447", "TSV Bieber 1898")
+    ).toEqual({ schluessel: "jugend_maennlich:D::1~38447", slugBasis: "maennliche-d-tsv-bieber-1898", anzeigename: "männliche Jugend D (TSV Bieber 1898)" });
+  });
+  it("ohne Namen bleibt die Vereins-ID", () => {
+    expect(getrennteZusatzMannschaft({ schluessel: "k", slug: "s", anzeigename: "A" }, "1", " ").anzeigename).toBe("A (1)");
   });
 });
