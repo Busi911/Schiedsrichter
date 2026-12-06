@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  istNurErgaenzung,
   baueAuswahlListe,
   bereinigeMannschaftsAuswahl,
   beschreibeZusatzVerein,
@@ -115,5 +116,23 @@ describe("Angehakte Mannschaften", () => {
     expect(pruefeZusatzClubId("nuliga", "x1", eigene)).toContain("Ziffern");
     expect(pruefeZusatzClubId("handball_net", "0b8y490", eigene)).toBeNull();
     expect(pruefeZusatzClubId("handball_net", "a!", eigene)).toContain("Buchstaben");
+  });
+});
+
+describe("istNurErgaenzung (Hinzufügen trotz Stammdaten-Sperre)", () => {
+  it("neuer Partnerverein mit Auswahl ist eine Ergänzung", () => {
+    expect(istNurErgaenzung(null, ["jugend_maennlich:C::1"])).toBe(true);
+  });
+  it("ohne Auswahl nie (sonst Kategorie-/Namensfilter)", () => {
+    expect(istNurErgaenzung(null, [])).toBe(false);
+  });
+  it("Dazuanhaken ist eine Ergänzung, Abwählen nicht", () => {
+    const vorher = { mannschaften: "jugend_maennlich:C::1,jugend_maennlich:B::1" };
+    expect(istNurErgaenzung(vorher, ["jugend_maennlich:C::1", "jugend_maennlich:B::1", "jugend_maennlich:A::1"])).toBe(true);
+    expect(istNurErgaenzung(vorher, ["jugend_maennlich:C::1", "jugend_maennlich:B::1"])).toBe(true);
+    expect(istNurErgaenzung(vorher, ["jugend_maennlich:C::1"])).toBe(false);
+  });
+  it("Umstellen eines alten Kategorie-/Namensfilters ist keine Ergänzung", () => {
+    expect(istNurErgaenzung({ mannschaften: null }, ["jugend_maennlich:C::1"])).toBe(false);
   });
 });

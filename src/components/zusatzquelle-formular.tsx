@@ -16,8 +16,11 @@ export function ZusatzquelleFormular({
   aktion,
   vorgabe,
   onAbbrechen,
+  nurHinzufuegen = false,
 }: {
   aktion: (formData: FormData) => Promise<void>;
+  // Stammdaten gesperrt (Dienste eingetragen): bisher angehakte Mannschaften bleiben fest, nur Dazuanhaken ist möglich.
+  nurHinzufuegen?: boolean;
   // Gesetzt beim Ändern einer bestehenden Zusatzquelle: ID und Quelle stehen fest, die Auswahl ist vorbelegt.
   vorgabe?: { quelle: "nuliga" | "handball_net"; clubId: string; bezeichnung: string | null; mannschaften: string[] };
   onAbbrechen?: () => void;
@@ -63,6 +66,8 @@ export function ZusatzquelleFormular({
   return (
     <form action={aktion} className="flex flex-col gap-3">
       <input type="hidden" name="zusatzQuelle" value={quelle} />
+      {/* Gesperrt: die bisherige Auswahl wird immer mitgeschickt (deaktivierte Kästchen sendet der Browser nicht). */}
+      {nurHinzufuegen && vorgabe?.mannschaften.map((k) => <input key={k} type="hidden" name="zusatzMannschaft" value={k} />)}
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`zusatzClubId-${vorgabe?.clubId ?? "neu"}`}>Vereins-ID des Partnervereins</Label>
@@ -142,29 +147,42 @@ export function ZusatzquelleFormular({
               Welche Mannschaften gehören zu euch?{saison ? ` (Saison ${saison})` : ""}
             </legend>
             <div className="flex flex-col gap-1">
-              {liste.map((m) => (
+              {liste.map((m) => {
+                const fest = nurHinzufuegen && angehakt.has(m.schluessel);
+                return (
                 <label key={m.schluessel} className="flex items-start gap-2 rounded-md border px-3 py-2 text-sm">
                   <input
                     type="checkbox"
-                    name="zusatzMannschaft"
+                    name={fest ? undefined : "zusatzMannschaft"}
                     value={m.schluessel}
                     defaultChecked={angehakt.has(m.schluessel)}
+                    disabled={fest}
                     className="mt-0.5"
                   />
                   <span className="min-w-0">
                     <span className="font-medium">{m.name}</span>
                     {m.ligen.length > 0 && <span className="block text-xs text-muted-foreground">{m.ligen.join(" · ")}</span>}
+                    {fest && <span className="block text-xs text-muted-foreground">Abwählen nur per Änderungsantrag</span>}
                   </span>
                 </label>
-              ))}
+                );
+              })}
             </div>
             <p className="text-xs text-muted-foreground">
               Übernommen werden nur die angehakten Mannschaften. Meldet der Partnerverein später eine weitere Mannschaft für euch,
               hakt ihr sie hier nachträglich an.
             </p>
+            {nurHinzufuegen && (
+              <p className="text-xs text-muted-foreground">
+                Weil schon Dienste eingetragen sind, könnt ihr hier nur Mannschaften dazu anhaken. Abwählen oder entfernen bitte
+                oben über „Änderung beantragen“.
+              </p>
+            )}
             {fehlendeVorauswahl.length > 0 && (
               <p className="text-xs text-amber-700 dark:text-amber-400">
-                {fehlendeVorauswahl.length} bisher angehakte Mannschaft(en) sind in dieser Saison nicht mehr gemeldet und fallen beim Speichern weg.
+                {nurHinzufuegen
+                  ? `${fehlendeVorauswahl.length} bisher angehakte Mannschaft(en) sind in dieser Saison nicht mehr gemeldet; sie bleiben in der Auswahl.`
+                  : `${fehlendeVorauswahl.length} bisher angehakte Mannschaft(en) sind in dieser Saison nicht mehr gemeldet und fallen beim Speichern weg.`}
               </p>
             )}
           </fieldset>
@@ -186,21 +204,23 @@ export function ZusatzquelleFormular({
 export function ZusatzquelleBearbeiten({
   aktion,
   vorgabe,
+  nurHinzufuegen = false,
 }: {
   aktion: (formData: FormData) => Promise<void>;
+  nurHinzufuegen?: boolean;
   vorgabe: { quelle: "nuliga" | "handball_net"; clubId: string; bezeichnung: string | null; mannschaften: string[] };
 }) {
   const [offen, setOffen] = useState(false);
   if (!offen) {
     return (
       <Button type="button" variant="outline" size="sm" onClick={() => setOffen(true)}>
-        Mannschaften ändern
+        {nurHinzufuegen ? "Mannschaften dazu anhaken" : "Mannschaften ändern"}
       </Button>
     );
   }
   return (
     <div className="w-full rounded-lg border p-3">
-      <ZusatzquelleFormular aktion={aktion} vorgabe={vorgabe} onAbbrechen={() => setOffen(false)} />
+      <ZusatzquelleFormular aktion={aktion} vorgabe={vorgabe} nurHinzufuegen={nurHinzufuegen} onAbbrechen={() => setOffen(false)} />
     </div>
   );
 }

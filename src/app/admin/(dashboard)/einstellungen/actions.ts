@@ -23,7 +23,7 @@ import { FeedFehler, pruefeFeedUrl } from "@/lib/neuigkeiten";
 import { aktualisiereNeuigkeiten, loescheNeuigkeiten } from "@/lib/neuigkeiten-daten";
 import { geaenderteStammdaten, GESPERRTE_FELDER, istStammdatenFeld, pruefeStammdatenWert, STAMMDATEN_FELDER } from "@/lib/stammdaten-felder";
 import { verbieteGesperrteAenderung } from "@/lib/stammdaten-sperre";
-import { bereinigeMannschaftsAuswahl, pruefeZusatzClubId } from "@/lib/nuliga/zusatzquellen";
+import { bereinigeMannschaftsAuswahl, pruefeZusatzClubId, istNurErgaenzung } from "@/lib/nuliga/zusatzquellen";
 import { benachrichtigeSystemAdminsUeberStammdatenAntrag } from "@/lib/system-admin-benachrichtigung";
 
 export async function vereinsdatenSpeichern(formData: FormData) {
@@ -372,7 +372,6 @@ async function syncNachZusatzquelle(ligaVereinId: string): Promise<never> {
 export async function zusatzquelleHinzufuegen(formData: FormData) {
   const session = await requireAdminSchreibzugriff();
   await verbieteImDemo(session.user.vereinId);
-  await verbieteGesperrteAenderung(session, session.user.vereinId!, ["zusatzquellen"]);
   const ligaVerein = await adminDb.query.ligaVereine.findFirst({
     where: eq(ligaVereine.vereinId, session.user.vereinId!),
   });
@@ -395,9 +394,14 @@ export async function zusatzquelleHinzufuegen(formData: FormData) {
   }
   const bestehende = await adminDb.query.ligaVereinZusatzquellen.findMany({
     where: eq(ligaVereinZusatzquellen.ligaVereinId, ligaVerein.id),
-    columns: { nuligaClubId: true, handballNetClubId: true },
+    columns: { nuligaClubId: true, handballNetClubId: true, mannschaften: true },
   });
-  const schonDa = bestehende.some((b) => (quelle === "nuliga" ? b.nuligaClubId : b.handballNetClubId) === clubId);
+  const vorher = bestehende.find((b) => (quelle === "nuliga" ? b.nuligaClubId : b.handballNetClubId) === clubId) ?? null;
+  const schonDa = vorher !== null;
+  // Hinzufügen geht auch bei gesperrten Stammdaten, Abwählen/Umstellen nur per Antrag (istNurErgaenzung).
+  if (!istNurErgaenzung(vorher, mannschaften)) {
+    await verbieteGesperrteAenderung(session, session.user.vereinId!, ["zusatzquellen"]);
+  }
   if (bestehende.length >= MAX_ZUSATZQUELLEN && !schonDa) {
     throw new Error(`Höchstens ${MAX_ZUSATZQUELLEN} weitere Vereine.`);
   }
