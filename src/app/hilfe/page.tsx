@@ -423,9 +423,12 @@ export default async function HilfePage() {
           Läuft eine Mannschaft unter einem anderen Verein, z.B. eine Jugendspielgemeinschaft, die bei nuLiga beim
           Partnerverein gemeldet ist, fehlt sie zunächst. Unter Einstellungen → Öffentliche Vereinsseite →{" "}
           <strong>„Weitere nuLiga-Vereine (z.B. Spielgemeinschaft)“</strong> tragt ihr die Vereins-ID des Partnervereins ein
-          (nuLiga oder handball.net) und wählt, welche Mannschaften übernommen werden: nach Bereich (Männer, Frauen,
-          weibliche/männliche Jugend, Kinder) und optional einem Namensteil, z.B. „Heuchelheim“ für die „wJSG
-          Bieber/Heuchelheim“. Übernommen werden nur die passenden Mannschaften, nie der ganze Partnerverein.
+          (nuLiga oder handball.net) und tippt auf <strong>„Mannschaften anzeigen“</strong>. Die App zeigt alle Mannschaften,
+          die der Partnerverein in der laufenden Saison gemeldet hat, mit ihren Ligen. Hakt genau die an, die zu euch gehören,
+          z.B. nur die männliche Jugend C 2 der Spielgemeinschaft. Übernommen werden nur die angehakten Mannschaften, nie der
+          ganze Partnerverein. Meldet der Partnerverein später eine weitere Mannschaft für euch, öffnet ihr „Mannschaften
+          ändern“ und hakt sie dazu. Zu Beginn einer neuen Saison lohnt ein Blick: andere Mannschaften des Partnervereins
+          werden nie von selbst übernommen.
         </p>
         <p className="text-sm text-muted-foreground">
           Einzelne DHB-Mannschaften (handball.net), die nicht automatisch gefunden werden, tragt ihr dort als{" "}

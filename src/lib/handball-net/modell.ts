@@ -1,4 +1,4 @@
-import { parseKategorien } from "@/lib/nuliga/zusatzquellen";
+import { parseKategorien, parseMannschaftsAuswahl } from "@/lib/nuliga/zusatzquellen";
 import { berlinOffset } from "@/lib/format";
 import { normalisiereMannschaft, type NormalisierteMannschaft } from "@/lib/nuliga/normalisierung";
 import type { SpielStatus } from "@/lib/nuliga/types";
@@ -382,8 +382,11 @@ export function teamUebernehmen(
 // liga_kategorie) und optional ein Namensteil im Team- oder Vereinsnamen.
 export function passtZumHnetFilter(
   team: HnetTeam,
-  filter: { kategorien: string; nameEnthaelt: string | null }
+  filter: { kategorien: string; nameEnthaelt: string | null; mannschaften?: string | null }
 ): boolean {
+  // Ausdrücklich angehakte Mannschaften gehen vor (siehe ZusatzFilter in nuliga/zusatzquellen.ts).
+  const auswahl = parseMannschaftsAuswahl(filter.mannschaften);
+  if (auswahl.length > 0) return auswahl.includes(normalisiereHnetTeam(team).schluessel);
   const kategorien = parseKategorien(filter.kategorien);
   if (kategorien.length > 0 && !kategorien.includes(normalisiereHnetTeam(team).kategorie)) return false;
   const teil = filter.nameEnthaelt?.trim().toLowerCase();

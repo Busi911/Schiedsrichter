@@ -43,6 +43,8 @@ import { Switch } from "@/components/ui/switch";
 import { SubmitButton } from "@/components/submit-button";
 import { EinstellungsBereich, Unterbereich } from "@/components/einstellungs-bereich";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
+import { ZusatzquelleBearbeiten, ZusatzquelleFormular } from "@/components/zusatzquelle-formular";
+import { parseMannschaftsAuswahl, schluesselLabel } from "@/lib/nuliga/zusatzquellen";
 import { VereinLoeschenDialog } from "@/components/verein-loeschen-dialog";
 import { LigaAutoWeiter } from "@/components/liga-auto-weiter";
 import { farbtonZuHex } from "@/lib/liga-farbe";
@@ -455,8 +457,8 @@ export default async function EinstellungenPage({
             >
               <p className="text-xs text-muted-foreground">
                 Läuft eine Mannschaft in nuLiga unter einem Partnerverein (z.B. eine Jugendspielgemeinschaft),
-                tragt hier dessen Vereins-ID ein (nuLiga oder handball.net). Übernommen werden nur die Mannschaften, die zum
-                Filter passen — der Rest des Partnervereins nicht.
+                tragt hier dessen Vereins-ID ein (nuLiga oder handball.net), lasst euch die Mannschaften anzeigen und hakt an,
+                welche zu euch gehören. Übernommen werden nur die angehakten Mannschaften — der Rest des Partnervereins nicht.
               </p>
               {zusatzquellen.length > 0 && (
                 <ul className="flex flex-col gap-2">
@@ -466,17 +468,30 @@ export default async function EinstellungenPage({
                         <span className="font-medium">{z.bezeichnung || `Verein ${z.nuligaClubId ?? z.handballNetClubId}`}</span>{" "}
                         <span className="text-muted-foreground">
                           ({z.handballNetClubId ? "handball.net" : "nuLiga"}-ID {z.nuligaClubId ?? z.handballNetClubId}) ·{" "}
-                          {[
-                            ...z.kategorien
-                              .split(",")
-                              .filter(Boolean)
-                              .map((k) => ZUSATZ_KATEGORIE_LABEL[k] ?? k),
-                            z.nameEnthaelt ? `Name enthält „${z.nameEnthaelt}“` : null,
-                          ]
-                            .filter(Boolean)
-                            .join(", ")}
+                          {parseMannschaftsAuswahl(z.mannschaften).length > 0
+                            ? parseMannschaftsAuswahl(z.mannschaften).map(schluesselLabel).join(", ")
+                            : [
+                                ...z.kategorien
+                                  .split(",")
+                                  .filter(Boolean)
+                                  .map((k) => ZUSATZ_KATEGORIE_LABEL[k] ?? k),
+                                z.nameEnthaelt ? `Name enthält „${z.nameEnthaelt}“` : null,
+                              ]
+                                .filter(Boolean)
+                                .join(", ")}
                         </span>
                       </span>
+                      {session.user.istAdmin && !gesperrt && !demo && (
+                        <ZusatzquelleBearbeiten
+                          aktion={zusatzquelleHinzufuegen}
+                          vorgabe={{
+                            quelle: z.handballNetClubId ? "handball_net" : "nuliga",
+                            clubId: (z.handballNetClubId ?? z.nuligaClubId)!,
+                            bezeichnung: z.bezeichnung,
+                            mannschaften: parseMannschaftsAuswahl(z.mannschaften),
+                          }}
+                        />
+                      )}
                       {session.user.istAdmin && !gesperrt && (
                         <form action={zusatzquelleEntfernen}>
                           <input type="hidden" name="id" value={z.id} />
@@ -499,55 +514,7 @@ export default async function EinstellungenPage({
                 </p>
               )}
               {session.user.istAdmin && !gesperrt && !demo && (
-                <form action={zusatzquelleHinzufuegen} className="flex flex-col gap-3">
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="zusatzClubId">Vereins-ID des Partnervereins</Label>
-                      <Input id="zusatzClubId" name="zusatzClubId" placeholder="nuLiga: 69692 · handball.net: 0b8y490" required />
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="zusatzBezeichnung">Bezeichnung (optional)</Label>
-                      <Input id="zusatzBezeichnung" name="zusatzBezeichnung" placeholder="z.B. wJSG Bieber/Heuchelheim" />
-                    </div>
-                  </div>
-                  <fieldset className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                    <legend className="mb-1 text-sm">Quelle der ID</legend>
-                    <label className="flex items-center gap-1.5">
-                      <input type="radio" name="zusatzQuelle" value="nuliga" defaultChecked /> nuLiga (Landesverband)
-                    </label>
-                    <label className="flex items-center gap-1.5">
-                      <input type="radio" name="zusatzQuelle" value="handball_net" /> handball.net (z.B. Jugendbundesliga)
-                    </label>
-                  </fieldset>
-                  <fieldset className="flex flex-col gap-1.5">
-                    <legend className="text-sm">Nur diese Mannschaften übernehmen</legend>
-                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                      {Object.entries(ZUSATZ_KATEGORIE_LABEL).map(([wert, label]) => (
-                        <label key={wert} className="flex items-center gap-1.5">
-                          <input
-                            type="checkbox"
-                            name="zusatzKategorie"
-                            value={wert}
-                          />
-                          {label}
-                        </label>
-                      ))}
-                    </div>
-                  </fieldset>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="zusatzNameEnthaelt">Name enthält (optional)</Label>
-                    <Input id="zusatzNameEnthaelt" name="zusatzNameEnthaelt" placeholder="z.B. Heuchelheim" />
-                    <p className="text-xs text-muted-foreground">
-                      Es reicht ein Teil des Namens (Groß-/Kleinschreibung egal). Geprüft wird gegen den Namen
-                      der Mannschaft in der Ligatabelle (dort steht z.B. „wJSG Bieber/Heuchelheim II“) sowie
-                      gegen Mannschafts- und Liganame. So werden nur die Mannschaften der Spielgemeinschaft
-                      übernommen, nicht weitere Mannschaften des Partnervereins.
-                    </p>
-                  </div>
-                  <SubmitButton size="sm" className="self-start" pendingText="Lädt von nuLiga… (bis ca. 1 Minute)">
-                    Hinzufügen &amp; laden
-                  </SubmitButton>
-                </form>
+                <ZusatzquelleFormular aktion={zusatzquelleHinzufuegen} />
               )}
             </Unterbereich>
           )}

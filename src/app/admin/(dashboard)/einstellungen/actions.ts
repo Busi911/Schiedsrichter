@@ -23,6 +23,7 @@ import { FeedFehler, pruefeFeedUrl } from "@/lib/neuigkeiten";
 import { aktualisiereNeuigkeiten, loescheNeuigkeiten } from "@/lib/neuigkeiten-daten";
 import { geaenderteStammdaten, GESPERRTE_FELDER, istStammdatenFeld, pruefeStammdatenWert, STAMMDATEN_FELDER } from "@/lib/stammdaten-felder";
 import { verbieteGesperrteAenderung } from "@/lib/stammdaten-sperre";
+import { bereinigeMannschaftsAuswahl, pruefeZusatzClubId } from "@/lib/nuliga/zusatzquellen";
 import { benachrichtigeSystemAdminsUeberStammdatenAntrag } from "@/lib/system-admin-benachrichtigung";
 
 export async function vereinsdatenSpeichern(formData: FormData) {
@@ -383,23 +384,14 @@ export async function zusatzquelleHinzufuegen(formData: FormData) {
   };
   const quelle = feld("zusatzQuelle") === "handball_net" ? "handball_net" : "nuliga";
   const clubId = feld("zusatzClubId");
-  if (quelle === "nuliga") {
-    if (!/^\d{1,10}$/.test(clubId)) throw new Error("Die nuLiga-Vereins-ID besteht nur aus Ziffern.");
-    if (clubId === ligaVerein.nuligaClubId) {
-      throw new Error("Das ist die ID eures eigenen Vereins — die ist oben bereits hinterlegt.");
-    }
-  } else {
-    if (!/^[a-z0-9]{3,20}$/i.test(clubId)) {
-      throw new Error("Die handball.net-Vereins-ID besteht aus Buchstaben/Ziffern (z.B. 0b8y490).");
-    }
-    if (clubId === ligaVerein.handballNetClubId) {
-      throw new Error("Das ist die ID eures eigenen Vereins — die ist oben bereits hinterlegt.");
-    }
-  }
-  const kategorien = ZUSATZ_KATEGORIEN.filter((k) => formData.getAll("zusatzKategorie").includes(k));
-  const nameEnthaelt = feld("zusatzNameEnthaelt").slice(0, 60) || null;
-  if (kategorien.length === 0 && !nameEnthaelt) {
-    throw new Error("Bitte mindestens eine Kategorie oder einen Namensteil als Filter angeben — sonst würde der ganze Verein übernommen.");
+  const idFehler = pruefeZusatzClubId(quelle, clubId, ligaVerein);
+  if (idFehler) throw new Error(idFehler);
+  // Angehakte Mannschaften (Betreiber 06.12.2026) gehen vor; Kategorie/Namensteil nur noch für den Bestand.
+  const mannschaften = bereinigeMannschaftsAuswahl(formData.getAll("zusatzMannschaft"));
+  const kategorien = mannschaften.length ? [] : ZUSATZ_KATEGORIEN.filter((k) => formData.getAll("zusatzKategorie").includes(k));
+  const nameEnthaelt = mannschaften.length ? null : feld("zusatzNameEnthaelt").slice(0, 60) || null;
+  if (mannschaften.length === 0 && kategorien.length === 0 && !nameEnthaelt) {
+    throw new Error("Bitte mindestens eine Mannschaft anhaken — sonst würde der ganze Verein übernommen.");
   }
   const bestehende = await adminDb.query.ligaVereinZusatzquellen.findMany({
     where: eq(ligaVereinZusatzquellen.ligaVereinId, ligaVerein.id),
@@ -414,6 +406,7 @@ export async function zusatzquelleHinzufuegen(formData: FormData) {
     bezeichnung: feld("zusatzBezeichnung").slice(0, 80) || null,
     kategorien: kategorien.join(","),
     nameEnthaelt,
+    mannschaften: mannschaften.length ? mannschaften.join(",") : null,
   };
   await adminDb
     .insert(ligaVereinZusatzquellen)

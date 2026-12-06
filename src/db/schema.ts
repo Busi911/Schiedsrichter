@@ -1296,6 +1296,9 @@ export const ligaVereinZusatzquellen = pgTable(
     // Optionaler Textteil (ohne Groß-/Kleinschreibung), der im Mannschafts-
     // oder Liganamen vorkommen muss.
     nameEnthaelt: text("name_enthaelt"),
+    // Ausdrücklich angehakte Mannschaften (kommagetrennte Mannschaftsschlüssel wie "jugend_maennlich:C::2", siehe
+    // normalisiereMannschaft). Gesetzt = NUR diese übernehmen, kategorien/nameEnthaelt gelten dann nicht (Migration 0127).
+    mannschaften: text("mannschaften"),
     erstelltAm: timestamp("erstellt_am", { mode: "date" }).notNull().defaultNow(),
   },
   (t) => [
