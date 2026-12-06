@@ -883,6 +883,13 @@
       "when": 1793798129208,
       "tag": "0125_neuigkeiten_feed",
       "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1796577561297,
+      "tag": "0126_spiel_aenderung_ausstehend",
+      "breakpoints": true
     }
   ]
 }
