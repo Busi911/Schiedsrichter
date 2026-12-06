@@ -427,7 +427,7 @@ export default async function HilfePage() {
           die der Partnerverein in der laufenden Saison gemeldet hat, mit ihren Ligen. Hakt genau die an, die zu euch gehören,
           z.B. nur die männliche Jugend C 2 der Spielgemeinschaft. Übernommen werden nur die angehakten Mannschaften, nie der
           ganze Partnerverein. Meldet der Partnerverein später eine weitere Mannschaft für euch, öffnet ihr „Mannschaften
-          ändern“ und hakt sie dazu. Zu Beginn einer neuen Saison lohnt ein Blick: andere Mannschaften des Partnervereins
+          ändern“ (bei gesperrten Stammdaten „Mannschaften dazu anhaken“) und hakt sie dazu. Zu Beginn einer neuen Saison lohnt ein Blick: andere Mannschaften des Partnervereins
           werden nie von selbst übernommen.
         </p>
         <p className="text-sm text-muted-foreground">
@@ -442,7 +442,9 @@ export default async function HilfePage() {
           Sobald für einen Termin ein Dienst eingetragen ist, lassen sich die Vereins-IDs, Team-IDs und Partnervereine nicht
           mehr selbst ändern oder entfernen. Grund: Termine und eingetragene Dienste hängen daran. Mit einer anderen ID würden
           die Spiele als zweite Termine neu angelegt und die Einteilungen gingen am alten Termin verloren. Ein leeres Feld zu
-          füllen und „Jetzt aktualisieren“ gehen weiterhin, ebenso die Spielhallen.
+          füllen und „Jetzt aktualisieren“ gehen weiterhin, ebenso die Spielhallen. Bei den Partnervereinen könnt ihr weiterhin
+          hinzufügen: einen weiteren Verein eintragen oder bei einem Partnerverein weitere Mannschaften dazu anhaken. Nur
+          Abwählen und Entfernen gehen über einen Antrag.
         </p>
         <p className="text-sm text-muted-foreground">
           Muss doch etwas geändert werden, nutzt ihr unter Einstellungen → Öffentliche Vereinsseite →{" "}

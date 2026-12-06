@@ -481,9 +481,10 @@ export default async function EinstellungenPage({
                                 .join(", ")}
                         </span>
                       </span>
-                      {session.user.istAdmin && !gesperrt && !demo && (
+                      {session.user.istAdmin && !demo && (!gesperrt || parseMannschaftsAuswahl(z.mannschaften).length > 0) && (
                         <ZusatzquelleBearbeiten
                           aktion={zusatzquelleHinzufuegen}
+                          nurHinzufuegen={gesperrt}
                           vorgabe={{
                             quelle: z.handballNetClubId ? "handball_net" : "nuliga",
                             clubId: (z.handballNetClubId ?? z.nuligaClubId)!,
@@ -510,10 +511,11 @@ export default async function EinstellungenPage({
               )}
               {gesperrt && (
                 <p className="rounded-md bg-muted/40 p-2 text-xs text-muted-foreground">
-                  Gesperrt, weil für Termine bereits Dienste eingetragen sind. Änderungen bitte oben unter „Quellen und Vereins-IDs“ beantragen.
+                  Weil für Termine bereits Dienste eingetragen sind, könnt ihr hier nur hinzufügen: einen weiteren Verein oder weitere
+                  Mannschaften. Entfernen oder abwählen bitte oben unter „Quellen und Vereins-IDs“ beantragen.
                 </p>
               )}
-              {session.user.istAdmin && !gesperrt && !demo && (
+              {session.user.istAdmin && !demo && (
                 <ZusatzquelleFormular aktion={zusatzquelleHinzufuegen} />
               )}
             </Unterbereich>

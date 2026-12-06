@@ -141,3 +141,14 @@ export function pruefeZusatzClubId(
   if (clubId === eigene.handballNetClubId) return "Das ist die ID eures eigenen Vereins — die ist oben bereits hinterlegt.";
   return null;
 }
+
+// Stammdaten-Sperre (Betreiber 06.12.2026): Sind schon Dienste eingetragen, darf der Verein trotzdem einen NEUEN Partnerverein
+// hinzufügen oder bei einem Partnerverein mit angehakten Mannschaften weitere dazu anhaken — das nimmt nichts weg. Abwählen,
+// Entfernen und das Umstellen eines alten Kategorie-/Namensfilters gehen nur per Antrag (es könnten Mannschaften wegfallen).
+export function istNurErgaenzung(vorher: { mannschaften: string | null } | null, neueAuswahl: string[]): boolean {
+  if (neueAuswahl.length === 0) return false;
+  if (!vorher) return true;
+  const alt = parseMannschaftsAuswahl(vorher.mannschaften);
+  if (alt.length === 0) return false;
+  return alt.every((k) => neueAuswahl.includes(k));
+}
