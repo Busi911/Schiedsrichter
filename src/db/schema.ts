@@ -678,6 +678,29 @@ export const vereinProtokoll = pgTable("verein_protokoll", {
   zeitpunkt: timestamp("zeitpunkt", { mode: "date" }).notNull().defaultNow(),
 });
 
+// Gesammelte Spieländerungen für die tägliche Sammelmail um 20 Uhr (siehe lib/spiel-aenderung-sammeln.ts). Je Termin und
+// Empfänger EIN Eintrag mit dem zusammengeführten Stand: empfaenger = "admins" (Admin-Übersicht, Empfänger werden beim
+// Versand bestimmt) oder die userId (Schiedsrichter/Trainer). Systemweit wie verein_protokoll: nur adminDb, app_user hat
+// keinen Zugriff (Migration 0126). Wird nach dem Versand gelöscht.
+export const spielAenderungAusstehend = pgTable(
+  "spiel_aenderung_ausstehend",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    vereinId: uuid("verein_id")
+      .notNull()
+      .references(() => vereine.id, { onDelete: "cascade" }),
+    terminId: uuid("termin_id")
+      .notNull()
+      .references((): AnyPgColumn => termine.id, { onDelete: "cascade" }),
+    empfaenger: text("empfaenger").notNull(),
+    // Nur bei Personen: "schiedsrichter" | "trainer" (bestimmt den Text der Mail).
+    rolle: text("rolle"),
+    daten: jsonb("daten").notNull(),
+    aktualisiertAm: timestamp("aktualisiert_am", { mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("spiel_aenderung_ausstehend_termin_empfaenger_idx").on(t.terminId, t.empfaenger)]
+);
+
 // ---------------------------------------------------------------------------
 // Auth.js (Drizzle-Adapter) — erweitert um verein_id/ist_admin für Mandanten
 // ---------------------------------------------------------------------------
