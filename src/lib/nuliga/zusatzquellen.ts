@@ -152,3 +152,25 @@ export function istNurErgaenzung(vorher: { mannschaften: string | null } | null,
   if (alt.length === 0) return false;
   return alt.every((k) => neueAuswahl.includes(k));
 }
+
+// Kooperation ohne Spielgemeinschaft (Betreiber 06.12.2026): Meldet der Partnerverein eine Mannschaft, deren Schlüssel der
+// eigene Verein schon hat (z.B. beide eine "männliche Jugend D", die sogar gegeneinander spielen), wird sie getrennt geführt:
+// eigener, saisonübergreifend stabiler Schlüssel mit der Vereins-ID, Name mit dem Partnerverein dahinter.
+export function getrennteZusatzMannschaft(
+  norm: { schluessel: string; slug: string; anzeigename: string },
+  clubId: string,
+  partnerName: string
+): { schluessel: string; slugBasis: string; anzeigename: string } {
+  const kurz = partnerName.trim() || clubId;
+  const slugTeil =
+    kurz
+      .toLowerCase()
+      .replace(/ä/g, "ae")
+      .replace(/ö/g, "oe")
+      .replace(/ü/g, "ue")
+      .replace(/ß/g, "ss")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || clubId;
+  return { schluessel: `${norm.schluessel}~${clubId}`, slugBasis: `${norm.slug}-${slugTeil}`, anzeigename: `${norm.anzeigename} (${kurz})` };
+}

@@ -546,6 +546,23 @@ describe.skipIf(!ADMIN_URL)("nuLiga-Sync: Zusatzquelle (Partnerverein, Postgres)
     const mitAuswahl = await slugs(id);
     expect(mitAuswahl).toContain("maennliche-e");
     expect(mitAuswahl).toHaveLength(7);
+
+    // Kooperation ohne Spielgemeinschaft: der Partner hat auch eine "männliche Jugend C II" wie der eigene Verein. Sie wird
+    // nicht mehr übersprungen, sondern getrennt geführt (eigener Schlüssel, Name mit Partner), auch über weitere Läufe.
+    await db
+      .update(schema.ligaVereinZusatzquellen)
+      .set({ mannschaften: "jugend_maennlich:E::1,jugend_maennlich:C::2" })
+      .where(eq(schema.ligaVereinZusatzquellen.ligaVereinId, id));
+    const rKoop = await synchronisiereStruktur(id, { db, holeHtml });
+    expect(rKoop.meldungen.some((m) => m.includes("Doppelte Mannschaft"))).toBe(false);
+    await synchronisiereStruktur(id, { db, holeHtml });
+    const koop = await db.query.ligaMannschaften.findMany({ where: eq(schema.ligaMannschaften.ligaVereinId, id) });
+    const aktiveC2 = koop.filter((m) => m.aktiv && m.schluessel.startsWith("jugend_maennlich:C::2"));
+    expect(aktiveC2.map((m) => m.schluessel).sort()).toEqual(["jugend_maennlich:C::2", "jugend_maennlich:C::2~999"]);
+    const partnerC2 = aktiveC2.find((m) => m.schluessel.endsWith("~999"))!;
+    expect(partnerC2.name).toContain("(Auswahl)");
+    expect(partnerC2.slug).toBe("maennliche-c-2-auswahl");
+    expect(await slugs(id)).toHaveLength(8);
   });
 });
 
