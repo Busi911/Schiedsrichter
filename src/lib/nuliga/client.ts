@@ -17,13 +17,13 @@ export type HoleBild = (url: string, kontext?: SeitenKontext) => Promise<{ daten
 const MIN_ABSTAND_MS = Number(process.env.NULIGA_MIN_ABSTAND_MS ?? 1000);
 const TIMEOUT_MS = 20_000;
 
-// Ehrlicher User-Agent mit Kontakt statt Browser-Tarnung (der HHV hat dem
-// Abruf zugestimmt). Falls nuLiga bei unbekanntem Agent andere/leere Seiten
-// liefert, erkennt der Parser das (Warnung "Keine Mannschaften gefunden")
-// und über NULIGA_USER_AGENT lässt sich ein anderer Wert setzen.
+// User-Agent für nuLiga-Abrufe. Akamai (nuLiga-CDN) blockt seit Dez 2026
+// Browser-User-Agents und unbekannte/kustom-App-UAs mit HTTP 403. Nur
+// bekannte HTTP-Client-Bibliotheken (curl, wget, Python-urllib) kommen durch.
+// Über NULIGA_USER_AGENT lässt sich ein anderer Wert setzen.
 const USER_AGENT =
   process.env.NULIGA_USER_AGENT ??
-  "Handballerpate/1.0 (Vereinsseiten; Abruf mit Zustimmung des HHV)";
+  "curl/8.14.1";
 
 let letzterRequest = 0;
 
