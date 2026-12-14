@@ -6,7 +6,7 @@ export const INAKTIV_NACH_TAGEN = 14;
 const TAG_MS = 24 * 60 * 60 * 1000;
 
 export type InaktivEingabe = {
-  status: "vorbereitung" | "aktiv";
+  status: "vorbereitung" | "aktiv" | "inaktiv";
   istDemo: boolean;
   angeschriebenAm: Date | null;
   anspracheGesendetAm: Date | null;

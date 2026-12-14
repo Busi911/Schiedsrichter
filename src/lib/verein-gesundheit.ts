@@ -20,7 +20,7 @@ import {
 export type VereinsGesundheit = {
   id: string;
   name: string;
-  status: "vorbereitung" | "aktiv";
+  status: "vorbereitung" | "aktiv" | "inaktiv";
   erstelltAm: Date;
   kennzahlen: VereinsKennzahlen;
   lebenszeichen: ReturnType<typeof lebenszeichen>;

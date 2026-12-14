@@ -56,7 +56,7 @@ export function startKonditionen(
 export const BETA_ANKUENDIGUNG_VORLAUF_TAGE = 30;
 export const BETA_ENDE_MARKE = "beta-ende:0";
 export function sollBetaEndeMailSenden(
-  v: { status: "vorbereitung" | "aktiv"; tarif: Tarif; sponsorUebernimmt: boolean; zahlungBis: Date | null; zahlungMailMarke: string | null },
+  v: { status: "vorbereitung" | "aktiv" | "inaktiv"; tarif: Tarif; sponsorUebernimmt: boolean; zahlungBis: Date | null; zahlungMailMarke: string | null },
   jetzt: Date,
 ): boolean {
   if (v.status !== "aktiv" || v.tarif !== "beta" || v.sponsorUebernimmt || v.zahlungBis || v.zahlungMailMarke) return false;
@@ -75,7 +75,7 @@ export type ZahlungsArt =
   | "gesperrt"; // Fälligkeit + Karenz überschritten (und die Sperre ist nicht ausgesetzt)
 
 export type ZahlungsEingabe = {
-  status: "vorbereitung" | "aktiv";
+  status: "vorbereitung" | "aktiv" | "inaktiv";
   tarif: Tarif;
   zahlungBis: Date | null;
   zahlungFaelligAm: Date | null;

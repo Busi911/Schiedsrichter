@@ -146,6 +146,9 @@ export async function synchronisiereFaellige(
     const vorbereitungVereinIds = new Set(
       vereineStatus.filter((v) => v.status === "vorbereitung").map((v) => v.id)
     );
+    const inaktivVereinIds = new Set(
+      vereineStatus.filter((v) => v.status === "inaktiv").map((v) => v.id)
+    );
     if (vorbereitungVereinIds.size > 0) {
       // Gültige Vorschau-Links: nicht widerrufen, nicht abgelaufen.
       const gueltigeLinks = await db
@@ -160,15 +163,25 @@ export async function synchronisiereFaellige(
         );
       const mitGueltigemLink = new Set(gueltigeLinks.map((l) => l.vereinId));
       // Nur Vorbereitungs-Vereine mit gültigem Link dürfen in den Sync;
-      // aktive Vereine immer.
+      // aktive Vereine immer; inaktive Vereine nie (niemand nutzt sie).
       for (const lv of alleVereine) {
+        if (inaktivVereinIds.has(lv.vereinId)) {
+          continue; // überspringen — inaktiv, niemand nutzt sie
+        }
         if (vorbereitungVereinIds.has(lv.vereinId) && !mitGueltigemLink.has(lv.vereinId)) {
           continue; // überspringen — kein gültiger Vorschau-Link
         }
         aktiveIds.add(lv.id);
       }
     } else {
-      for (const lv of alleVereine) aktiveIds.add(lv.id);
+      // Keine Vorbereitungs-Vereine, aber inaktive herausfiltern.
+      if (inaktivVereinIds.size > 0) {
+        for (const lv of alleVereine) {
+          if (!inaktivVereinIds.has(lv.vereinId)) aktiveIds.add(lv.id);
+        }
+      } else {
+        for (const lv of alleVereine) aktiveIds.add(lv.id);
+      }
     }
   } else {
     for (const lv of alleVereine) aktiveIds.add(lv.id);
