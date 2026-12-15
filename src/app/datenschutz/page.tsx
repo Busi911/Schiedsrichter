@@ -16,15 +16,41 @@ export default function DatenschutzPage() {
       </h1>
 
       <section className="flex flex-col gap-2">
-        <h2 className="font-heading text-lg font-medium">Verantwortlicher</h2>
+        <h2 className="font-heading text-lg font-medium">
+          Verantwortlicher und Rollen
+        </h2>
         <p className="text-sm text-muted-foreground">
-          Verantwortlich für die Datenverarbeitung ist der Betreiber dieser
-          Anwendung, siehe{" "}
+          Anbieter von HandballerPate ist die DeWe Consulting UG
+          (haftungsbeschränkt), Garbenheimer Str. 24, 35582 Wetzlar,
+          E-Mail info@handballerpate.de (siehe{" "}
           <Link href="/impressum" className="underline">
             Impressum
           </Link>
-          .
+          ). Wer für eine Verarbeitung verantwortlich ist, hängt davon ab,
+          um welche Daten es geht:
         </p>
+        <ul className="list-disc pl-5 text-sm text-muted-foreground">
+          <li>
+            <strong>Die DeWe Consulting UG ist Verantwortliche</strong> für
+            die öffentlichen Seiten (Startseite, Vereins- und
+            Mannschaftsseiten, Hilfe) einschließlich der Zugriffsdaten und der
+            Einträge in deinem Browser, für die Registrierung eines Vereins,
+            den Vertrag und die Abrechnung mit dem Verein (Ansprechpartner,
+            Rechnungsdaten), für Rückmeldungen über „Feedback“ und Anfragen an
+            uns sowie für die Ansprache von Vereinen, die HandballerPate noch
+            nicht nutzen (siehe unten).
+          </li>
+          <li>
+            <strong>Der jeweilige Verein ist Verantwortlicher</strong> für die
+            Daten, die er in seiner Vereinsverwaltung führt: Funktionsträger
+            und ihre Einsätze, Termine und Dienste, Trainings und
+            Vereinstermine, Mitglieder und Beitrittsanträge. Diese Daten
+            verarbeitet die DeWe Consulting UG nur im Auftrag des Vereins nach
+            Art. 28 DSGVO (Auftragsverarbeitungsvertrag mit dem Verein).
+            Anfragen zu diesen Daten richtest du am besten an deinen Verein;
+            an uns gerichtete Anfragen leiten wir an ihn weiter.
+          </li>
+        </ul>
       </section>
 
       <section className="flex flex-col gap-2">
@@ -32,8 +58,8 @@ export default function DatenschutzPage() {
           Welche Daten werden verarbeitet?
         </h2>
         <p className="text-sm text-muted-foreground">
-          Im Rahmen der Vereinsverwaltung verarbeiten wir folgende Daten von
-          Funktionsträgern (Schiedsrichter, Zeitnehmer, Sekretäre, Ordner,
+          Im Rahmen der Vereinsverwaltung verarbeiten wir im Auftrag des
+          Vereins folgende Daten von Funktionsträgern (Schiedsrichter, Zeitnehmer, Sekretäre, Ordner,
           Kioskdienst, Trainer, Admins):
         </p>
         <ul className="list-disc pl-5 text-sm text-muted-foreground">
@@ -78,11 +104,14 @@ export default function DatenschutzPage() {
       <section className="flex flex-col gap-2">
         <h2 className="font-heading text-lg font-medium">Rechtsgrundlage</h2>
         <p className="text-sm text-muted-foreground">
-          Die Verarbeitung erfolgt auf Grundlage von Art. 6 Abs. 1 lit. b
-          DSGVO (Erfüllung der vereinsinternen Organisation gegenüber
-          Mitgliedern/Funktionsträgern) bzw. Art. 6 Abs. 1 lit. f DSGVO
-          (berechtigtes Interesse an einem funktionierenden
-          Vereinsspielbetrieb).
+          Für die Daten der Vereinsverwaltung legt der Verein als
+          Verantwortlicher die Rechtsgrundlage fest; in der Regel ist das
+          Art. 6 Abs. 1 lit. b DSGVO (Erfüllung der vereinsinternen
+          Organisation gegenüber Mitgliedern/Funktionsträgern) bzw. Art. 6
+          Abs. 1 lit. f DSGVO (berechtigtes Interesse an einem
+          funktionierenden Vereinsspielbetrieb). Registrierung, Vertrag und
+          Abrechnung mit dem Verein verarbeiten wir nach Art. 6 Abs. 1 lit. b
+          DSGVO.
         </p>
       </section>
 
@@ -92,10 +121,12 @@ export default function DatenschutzPage() {
         </h2>
         <ul className="list-disc pl-5 text-sm text-muted-foreground">
           <li>
-            <strong>Vercel Inc.</strong> — Hosting der Webanwendung.
+            <strong>Vercel Inc.</strong> — Hosting der Webanwendung
+            (Rechenzentrumsregion Frankfurt am Main).
           </li>
           <li>
-            <strong>Neon</strong> — Hosting der Datenbank (Postgres).
+            <strong>Neon</strong> — Hosting der Datenbank (Postgres,
+            Region Frankfurt am Main).
           </li>
           <li>
             <strong>E-Mail-Versand</strong> über einen vom Betreiber
@@ -131,6 +162,23 @@ export default function DatenschutzPage() {
           Mannschaften lassen sich als Favoriten markieren; das geschieht ohne
           Konto nur in deinem Browser (siehe Cookies) und wird nicht in einer
           Datenbank beim Betreiber gespeichert.
+        </p>
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h2 className="font-heading text-lg font-medium">
+          Ansprache von Vereinen
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          Wir stellen Vereinen, die HandballerPate noch nicht nutzen, das
+          Angebot vor. Dafür verwenden wir die öffentlich angegebene
+          Kontaktadresse des Vereins (aus dem Impressum oder von der Website
+          des Vereins) bzw. sein öffentliches Instagram-Profil und speichern
+          den Vereinsnamen, die verwendete Adresse, den Zeitpunkt der
+          Ansprache und einer Erinnerung sowie eine Abmeldung. Jede Mail
+          enthält einen Abmelde-Link; danach wird der Verein nicht mehr
+          angeschrieben. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO
+          (berechtigtes Interesse, das Angebot Vereinen vorzustellen).
         </p>
       </section>
 
@@ -217,15 +265,45 @@ export default function DatenschutzPage() {
       <section className="flex flex-col gap-2">
         <h2 className="font-heading text-lg font-medium">Cookies</h2>
         <p className="text-sm text-muted-foreground">
-          Es wird ausschließlich ein technisch notwendiges Session-Cookie
-          zur Anmeldung gesetzt. Wer auf den öffentlichen Vereinsseiten
-          Favoriten merkt (ohne Konto), dem wird zusätzlich ein technisch
-          notwendiges Cookie gesetzt, das nur die öffentlichen IDs der
-          gemerkten Vereine und Mannschaften enthält (bis zu 12 Monate), damit
-          die Favoriten auch dann erhalten bleiben, wenn der Browser seinen
-          lokalen Speicher bereinigt. Es werden keine Tracking- oder
-          Marketing-Cookies verwendet.
+          Wir setzen nur Cookies und Browser-Speichereinträge, die für die
+          Anmeldung oder für eine von dir genutzte Funktion erforderlich
+          sind (§ 25 Abs. 2 Nr. 2 TDDDG). Es werden keine Analyse-,
+          Tracking- oder Marketing-Cookies verwendet.
         </p>
+        <ul className="list-disc pl-5 text-sm text-muted-foreground">
+          <li>
+            <strong>Anmeldung</strong> (Sitzungs-Cookie von Auth.js, dazu kurzlebige
+            Cookies für CSRF-Schutz und Rücksprungadresse): hält dich nach dem
+            Login angemeldet; läuft 30 Tage nach der letzten Nutzung ab bzw.
+            mit der Abmeldung.
+          </li>
+          <li>
+            <strong>hp_fav</strong>: enthält nur die öffentlichen IDs der
+            Vereine und Mannschaften, die du ohne Konto als Favoriten merkst,
+            damit sie erhalten bleiben, wenn der Browser seinen lokalen
+            Speicher bereinigt (bis zu 12 Monate).
+          </li>
+          <li>
+            <strong>hp_vorschau</strong>: nur beim Öffnen eines
+            Vorschau-Links für einen Verein in Vorbereitung, gültig bis zum
+            Ablauf des Links (höchstens 7 Tage).
+          </li>
+          <li>
+            <strong>hp_wart_onboarding</strong>,{" "}
+            <strong>hp_einrichtung_uebersprungen</strong>: merken nach deiner
+            Wahl, dass ein Einrichtungshinweis ausgeblendet bzw. übersprungen
+            wurde (12 Monate).
+          </li>
+          <li>
+            Im lokalen Speicher deines Browsers (nicht bei uns): deine
+            Favoriten, die gewählte Darstellung (Hell/Dunkel), ob du den
+            Installationshinweis ausgeblendet hast, ob das Sponsorenbild heute
+            schon gezeigt wurde und das Datum deines letzten Besuchs von „Meine“. Für die
+            öffentlichen Seiten speichert die installierbare Web-App zudem
+            Seiten zwischen, damit sie auch bei schwacher Verbindung laden.
+            Diese Einträge bleiben, bis du sie im Browser löschst.
+          </li>
+        </ul>
       </section>
 
       <section className="flex flex-col gap-2">
