@@ -97,6 +97,7 @@ wurde auf ausdrücklichen Wunsch des Betreibers entfernt (01.10.2026) — beim
 Weiterschreiben dieser Texte keinen neuen Warnhinweis einbauen, solange
 nichts anderes gewünscht wird. Die juristische Prüfung bleibt als offener
 Punkt in der Roadmap (README).
+**Impressum/Datenschutz (15.12.2026):** Impressum nach § 5 DDG (nicht TMG) mit „Vertreten durch den Geschäftsführer“, USt-IdNr. und dem Verantwortlichen nach § 18 Abs. 2 MStV (natürliche Person MIT Anschrift); kein Link auf die abgeschaltete EU-OS-Plattform (der VSBG-Hinweis bleibt), keine TMG-Haftungsbausteine. Datenschutz trennt die Rollen: HandballerPate (UG) verantwortlich für öffentliche Seiten, Registrierung, Vertrag, Abrechnung, Feedback und Vereinsansprache; für die Vereinsverwaltung ist der Verein verantwortlich (Auftragsverarbeitung, `/admin/avv`). Die Cookie-/Speicherliste ist gegen den Code geprüft: neues Cookie oder neuer localStorage-Schlüssel ⇒ dort eintragen.
 
 ## Zwei-Ebenen-Benachrichtigungen (Verein-Default + Personen-Override)
 

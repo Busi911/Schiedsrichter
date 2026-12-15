@@ -14,11 +14,12 @@ export default function ImpressumPage() {
       <h1 className="font-heading text-2xl font-semibold">Impressum</h1>
 
       <section className="flex flex-col gap-1 text-sm text-muted-foreground">
-        <p className="font-medium text-foreground">Angaben gemäß § 5 TMG</p>
+        <p className="font-medium text-foreground">Angaben gemäß § 5 DDG</p>
         <p>DeWe Consulting UG (haftungsbeschränkt)</p>
         <p>Garbenheimer Str. 24</p>
         <p>35582 Wetzlar</p>
         <p>Deutschland</p>
+        <p>Vertreten durch den Geschäftsführer: Dennis Weber</p>
       </section>
 
       <section className="flex flex-col gap-1 text-sm text-muted-foreground">
@@ -40,39 +41,28 @@ export default function ImpressumPage() {
 
       <section className="flex flex-col gap-1 text-sm text-muted-foreground">
         <p className="font-medium text-foreground">
-          Verantwortlich für den Inhalt nach § 55 Abs. 2 RStV
+          Umsatzsteuer-Identifikationsnummer
+        </p>
+        <p>
+          Umsatzsteuer-Identifikationsnummer gemäß § 27a Umsatzsteuergesetz:
+          DE460918166
+        </p>
+      </section>
+
+      <section className="flex flex-col gap-1 text-sm text-muted-foreground">
+        <p className="font-medium text-foreground">
+          Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV
         </p>
         <p>Dennis Weber</p>
+        <p>Garbenheimer Str. 24, 35582 Wetzlar</p>
       </section>
 
       <section className="flex flex-col gap-1 text-sm text-muted-foreground">
         <p className="font-medium text-foreground">Streitschlichtung</p>
         <p>
-          Die Europäische Kommission stellt eine Plattform zur
-          Online-Streitbeilegung (OS) bereit:{" "}
-          <a
-            href="https://ec.europa.eu/consumers/odr/"
-            className="underline"
-          >
-            https://ec.europa.eu/consumers/odr/
-          </a>
-        </p>
-        <p>
           Wir sind nicht bereit oder verpflichtet, an
           Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle
           teilzunehmen.
-        </p>
-      </section>
-
-      <section className="flex flex-col gap-1 text-sm text-muted-foreground">
-        <p className="font-medium text-foreground">Haftung für Inhalte</p>
-        <p>
-          Als Diensteanbieter sind wir gemäß § 7 Abs. 1 TMG für eigene
-          Inhalte auf diesen Seiten nach den allgemeinen Gesetzen
-          verantwortlich. Nach §§ 8 bis 10 TMG sind wir als Diensteanbieter
-          jedoch nicht verpflichtet, übermittelte oder gespeicherte fremde
-          Informationen zu überwachen oder nach Umständen zu forschen, die
-          auf eine rechtswidrige Tätigkeit hinweisen.
         </p>
       </section>
 
