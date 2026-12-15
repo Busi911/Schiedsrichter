@@ -26,7 +26,8 @@ export async function sendMail(
   html?: string,
   // replyTo: "Antworten" im Mailprogramm geht an diese Adresse statt an den Absender der App (z.B. Feedback-Mail an
   // Systemadmins → Antwort direkt an die Person, die das Feedback geschrieben hat).
-  opt: { abmeldeUrl?: string; replyTo?: string } = {}
+  // auchBeiInaktiv: nur für den Login-Link (Personen eines inaktiven Vereins sollen sich anmelden und die Sperrseite sehen können).
+  opt: { abmeldeUrl?: string; replyTo?: string; auchBeiInaktiv?: boolean } = {}
 ) {
   // Vereine im Vorbereitungs-Modus (Systemadmin richtet im Hintergrund ein,
   // siehe lib/treuhand.ts) verschicken noch keine Mails.
@@ -35,8 +36,8 @@ export async function sendMail(
     console.info("Mail unterdrückt (Demo-Adresse):", subject);
     return;
   }
-  if (await istEmpfaengerGesperrt(to)) {
-    console.info("Mail unterdrückt (Verein im Vorbereitungs-Modus):", subject);
+  if (await istEmpfaengerGesperrt(to, opt.auchBeiInaktiv)) {
+    console.info("Mail unterdrückt (Verein in Vorbereitung oder inaktiv):", subject);
     return;
   }
   await getTransporter().sendMail({

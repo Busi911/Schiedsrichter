@@ -6,25 +6,43 @@ import { schreibeProtokoll } from "./treuhand";
 import { erzeugeVorschauLink } from "./verein-vorschau";
 import { sollInaktivWerden } from "./verein-inaktiv-regel";
 
-// Inaktiv setzen: Vorschau-Links widerrufen und merken (verein_kontakt.inaktiv_seit). Nichts wird gelöscht; ein inaktiver Verein hat keinen
-// gültigen Link, wird daher nicht abgerufen (sync-berechtigung) und nicht weiter angeschrieben (Erinnerung/Instagram-Nachfass überspringen ihn).
-export async function setzeVereinInaktiv(vereinId: string, akteur: string): Promise<void> {
-  const [v] = await adminDb.select({ status: vereine.status }).from(vereine).where(eq(vereine.id, vereinId));
-  if (v?.status !== "vorbereitung") throw new Error("Nur Vereine in Vorbereitung können inaktiv gesetzt werden.");
+// Inaktiv setzen, zwei Fälle:
+// - Verein in Vorbereitung (keine Rückmeldung): Vorschau-Links widerrufen und merken (verein_kontakt.inaktiv_seit). Ein inaktiver Verein hat
+//   keinen gültigen Link, wird daher nicht abgerufen (sync-berechtigung) und nicht weiter angeschrieben.
+// - Aktiver Verein (z.B. Rechnung nicht bezahlt, `grund`): status = "inaktiv". Wirkung: Zugang gesperrt (istVereinGesperrt → /gesperrt),
+//   öffentliche Seite/Suche/Sitemap weg, kein Liga-Sync, keine Mails (außer Login-Link), keine Zahlungsmails, Support-Zugriff ungültig.
+// In beiden Fällen wird NICHTS gelöscht; Reaktivieren geht jederzeit.
+export async function setzeVereinInaktiv(vereinId: string, akteur: string, grund?: string): Promise<void> {
+  const [v] = await adminDb.select({ status: vereine.status, istDemo: vereine.istDemo }).from(vereine).where(eq(vereine.id, vereinId));
+  if (!v) throw new Error("Verein nicht gefunden.");
+  if (v.istDemo) throw new Error("Der Demo-Verein kann nicht inaktiv gesetzt werden.");
+  if (v.status === "inaktiv") return;
   const jetzt = new Date();
-  await adminDb.update(vereinVorschauLinks).set({ widerrufenAm: jetzt }).where(and(eq(vereinVorschauLinks.vereinId, vereinId), isNull(vereinVorschauLinks.widerrufenAm)));
+  if (v.status === "aktiv") {
+    await adminDb.update(vereine).set({ status: "inaktiv" }).where(and(eq(vereine.id, vereinId), eq(vereine.status, "aktiv")));
+  } else {
+    await adminDb.update(vereinVorschauLinks).set({ widerrufenAm: jetzt }).where(and(eq(vereinVorschauLinks.vereinId, vereinId), isNull(vereinVorschauLinks.widerrufenAm)));
+  }
   await adminDb
     .insert(vereinKontakt)
     .values({ vereinId, inaktivSeit: jetzt })
     .onConflictDoUpdate({ target: vereinKontakt.vereinId, set: { inaktivSeit: jetzt } });
-  await schreibeProtokoll(vereinId, "inaktiv_gesetzt", akteur);
+  await schreibeProtokoll(vereinId, "inaktiv_gesetzt", akteur, grund?.trim() || undefined);
 }
 
-// Reaktivieren: neuer 7-Tage-Link (erzeugeVorschauLink leert inaktiv_seit). Die Daten holt der nächste Sync-Lauf nach.
+// Reaktivieren: ein inaktiv gesetzter aktiver Verein wird wieder "aktiv" (Zugang, öffentliche Seite, Sync); ein Verein in Vorbereitung bekommt einen
+// neuen 7-Tage-Link (erzeugeVorschauLink leert inaktiv_seit). Die Daten holt der nächste Sync-Lauf nach.
 export async function reaktiviereVerein(vereinId: string, akteur: string): Promise<void> {
   const [v] = await adminDb.select({ status: vereine.status }).from(vereine).where(eq(vereine.id, vereinId));
-  if (v?.status !== "vorbereitung") throw new Error("Nur Vereine in Vorbereitung können reaktiviert werden.");
-  await erzeugeVorschauLink(vereinId, 7, akteur);
+  if (!v) throw new Error("Verein nicht gefunden.");
+  if (v.status === "inaktiv") {
+    await adminDb.update(vereine).set({ status: "aktiv" }).where(and(eq(vereine.id, vereinId), eq(vereine.status, "inaktiv")));
+    await adminDb.update(vereinKontakt).set({ inaktivSeit: null }).where(eq(vereinKontakt.vereinId, vereinId));
+  } else if (v.status === "vorbereitung") {
+    await erzeugeVorschauLink(vereinId, 7, akteur);
+  } else {
+    throw new Error("Der Verein ist bereits aktiv.");
+  }
   await schreibeProtokoll(vereinId, "reaktiviert", akteur);
 }
 

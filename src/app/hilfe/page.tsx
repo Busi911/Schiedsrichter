@@ -1127,6 +1127,11 @@ export default async function HilfePage() {
           automatisch zahlt niemand. Wer nicht weitermachen möchte, tut nichts oder löscht den Verein unter Einstellungen → Gefahrenzone.
         </p>
         <p className="text-sm text-muted-foreground">
+          <strong>Rechnung nicht bezahlt?</strong> Nach der Fälligkeit und 30 Tagen Karenz wird der Zugang gesperrt. Bleibt die Zahlung aus, kann der
+          Verein außerdem <strong>inaktiv</strong> gesetzt werden: dann ist auch die öffentliche Vereinsseite abgeschaltet, Spiele werden nicht mehr
+          abgerufen und es gehen keine Mails mehr raus. Gelöscht wird dabei nichts; sobald die Zahlung eingegangen ist, ist alles wieder da.
+        </p>
+        <p className="text-sm text-muted-foreground">
           <strong>Aussteigen:</strong> Unter Einstellungen → Gefahrenzone → „Verein löschen“ wird der Verein mit allen
           Personen, Mannschaften, Terminen und der Historie endgültig gelöscht. Vor dem Ende der Beta fallen dann keine
           Kosten an.

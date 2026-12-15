@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { adminDb } from "@/db/admin";
 import { vereine } from "@/db/schema";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
@@ -12,12 +12,13 @@ import { NETTO } from "@/lib/beta-konditionen";
 import { formatDatum } from "@/lib/format";
 import { tagKey } from "@/lib/kalender";
 import { requireSystemAdmin } from "@/lib/session";
-import { alsBezahltMarkieren, sperreUmschalten, tarifSpeichern, vereinsverwaltungSpeichern, zahlungszielSetzen } from "./actions";
+import { alsBezahltMarkieren, reaktivieren, sperreUmschalten, inaktivSetzen, tarifSpeichern, vereinsverwaltungSpeichern, zahlungszielSetzen } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 const FARBE: Record<ZahlungsArt, string> = {
   gesperrt: "bg-red-700 text-white",
+  inaktiv: "bg-zinc-700 text-white",
   ueberfaellig: "bg-red-700 text-white",
   bald_faellig: "bg-amber-600 text-white",
   testphase_abgelaufen: "bg-red-700 text-white",
@@ -34,13 +35,14 @@ export default async function AbrechnungSeite({ searchParams }: { searchParams: 
   await requireSystemAdmin();
   const { ok, fehler } = await searchParams;
   const jetzt = new Date();
-  const alle = await adminDb.select().from(vereine).where(eq(vereine.status, "aktiv"));
+  // Inaktiv gesetzte Vereine (z.B. Rechnung nicht bezahlt) bleiben sichtbar: „Als bezahlt markieren“ oder „Reaktivieren“ schaltet sie wieder frei.
+  const alle = await adminDb.select().from(vereine).where(inArray(vereine.status, ["aktiv", "inaktiv"]));
   const zeilen = alle
     .map((v) => ({ v, stand: zahlungsStand(v, jetzt) }))
     .sort((a, b) => ZAHLUNGS_RANG[a.stand.art] - ZAHLUNGS_RANG[b.stand.art] || (a.stand.faelligAm?.getTime() ?? Infinity) - (b.stand.faelligAm?.getTime() ?? Infinity) || a.v.name.localeCompare(b.v.name));
   const zaehle = (...arten: ZahlungsArt[]) => zeilen.filter((z) => arten.includes(z.stand.art)).length;
   const summe = zeilen.reduce((s, z) => {
-    if (z.stand.art === "befreit") return s;
+    if (z.stand.art === "befreit" || z.stand.art === "inaktiv") return s;
     const rabatt = rabattFuerHerkunft(z.v.herkunft);
     return s + betragNetto(z.v.tarif, z.v.sponsorUebernimmt, z.v.vereinsverwaltungAktiv, rabatt);
   }, 0);
@@ -60,7 +62,7 @@ export default async function AbrechnungSeite({ searchParams }: { searchParams: 
 
       <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
         {[
-          ["Gesperrt/überfällig", zaehle("gesperrt", "ueberfaellig")],
+          ["Gesperrt/überfällig/inaktiv", zaehle("gesperrt", "ueberfaellig", "inaktiv")],
           ["Bald fällig", zaehle("bald_faellig")],
           ["Bezahlt", zaehle("bezahlt")],
           [`Jahresvolumen netto`, `${summe.toLocaleString("de-DE")} €`],
@@ -205,12 +207,37 @@ export default async function AbrechnungSeite({ searchParams }: { searchParams: 
                     </SubmitButton>
                   </form>
                 )}
+
+                {stand.art === "inaktiv" ? (
+                  <form action={reaktivieren} className="flex flex-wrap items-center gap-2">
+                    <input type="hidden" name="vereinId" value={v.id} />
+                    <SubmitButton size="sm" variant="outline" pendingText="Reaktiviert…">
+                      Reaktivieren
+                    </SubmitButton>
+                    <span className="text-xs text-muted-foreground">Ohne Zahlung wieder freischalten (Zugang, öffentliche Seite, Abrufe).</span>
+                  </form>
+                ) : (
+                  !v.istDemo && (
+                    <form action={inaktivSetzen} className="flex flex-wrap items-center gap-2">
+                      <input type="hidden" name="vereinId" value={v.id} />
+                      <ConfirmSubmitButton
+                        size="sm"
+                        variant="outline"
+                        className="text-destructive"
+                        pendingText="Setzt…"
+                        confirmText={`„${v.name}“ inaktiv setzen (z.B. Rechnung nicht bezahlt)? Der Zugang wird gesperrt, die öffentliche Seite verschwindet, es gibt keine Abrufe und keine Mails mehr. Alle Daten bleiben; „Als bezahlt markieren“ oder „Reaktivieren“ schaltet ihn wieder frei.`}
+                      >
+                        Inaktiv setzen
+                      </ConfirmSubmitButton>
+                    </form>
+                  )
+                )}
               </div>
             </CardContent>
           </Card>
         );
       })}
-      {zeilen.length === 0 && <p className="text-sm text-muted-foreground">Noch keine aktiven Vereine.</p>}
+      {zeilen.length === 0 && <p className="text-sm text-muted-foreground">Noch keine aktiven oder inaktiven Vereine.</p>}
     </div>
   );
 }

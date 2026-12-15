@@ -80,26 +80,29 @@ export default async function SystemVereinePage({
   const basisUrl = appUrl();
 
   // Vereine in Vorbereitung zuerst (dort ist etwas zu tun), danach die aktiven; jeweils neueste zuerst.
+  // Inaktiv: Verein in Vorbereitung ohne Rückmeldung (verein_kontakt.inaktiv_seit) ODER aktiver Verein, den der Systemadmin inaktiv gesetzt hat
+  // (status "inaktiv", z.B. Rechnung nicht bezahlt).
+  const istInaktiv = (id: string) => !!kontakte.get(id)?.inaktivSeit;
+  const istInaktivVerein = (v: (typeof alleVereine)[number]) => v.status === "inaktiv" || (v.status === "vorbereitung" && istInaktiv(v.id));
   const sortiert = [...alleVereine].sort(
     (a, b) =>
-      Number(kontakte.get(a.id)?.inaktivSeit != null) - Number(kontakte.get(b.id)?.inaktivSeit != null) ||
+      Number(istInaktivVerein(a)) - Number(istInaktivVerein(b)) ||
       Number(b.status === "vorbereitung") - Number(a.status === "vorbereitung") ||
       b.erstelltAm.getTime() - a.erstelltAm.getTime()
   );
-  const istInaktiv = (id: string) => !!kontakte.get(id)?.inaktivSeit;
   const adminsJe = (id: string) => admins.filter((a) => a.vereinId === id);
   const personenJe = new Map(
     (await adminDb.select({ vereinId: users.vereinId, anzahl: count() }).from(users).groupBy(users.vereinId)).map((z) => [z.vereinId, z.anzahl])
   );
-  const anzahlInaktiv = alleVereine.filter((v) => v.status === "vorbereitung" && istInaktiv(v.id)).length;
-  const anzahlVorbereitung = alleVereine.filter((v) => v.status === "vorbereitung").length - anzahlInaktiv;
+  const anzahlInaktiv = alleVereine.filter(istInaktivVerein).length;
+  const anzahlVorbereitung = alleVereine.filter((v) => v.status === "vorbereitung" && !istInaktiv(v.id)).length;
   const ohneAdmin = alleVereine.filter((v) => v.status === "aktiv" && !v.istDemo && adminsJe(v.id).length === 0);
 
   // Suche und Filter über die Vereinsliste (Name, Adresse, Admin, Slug).
   const begriff = q.trim().toLowerCase();
   const passt = (v: (typeof alleVereine)[number]) => {
     if (statusFilter === "vorbereitung" && !(v.status === "vorbereitung" && !istInaktiv(v.id))) return false;
-    if (statusFilter === "inaktiv" && !(v.status === "vorbereitung" && istInaktiv(v.id))) return false;
+    if (statusFilter === "inaktiv" && !istInaktivVerein(v)) return false;
     if (statusFilter === "aktiv" && v.status !== "aktiv") return false;
     if (statusFilter === "ohne-admin" && !(v.status === "aktiv" && adminsJe(v.id).length === 0)) return false;
     if (!begriff) return true;
@@ -257,7 +260,8 @@ export default async function SystemVereinePage({
           {angezeigt.map((v) => {
             const vereinsAdmins = admins.filter((a) => a.vereinId === v.id);
             const vorbereitung = v.status === "vorbereitung";
-            const inaktiv = vorbereitung && istInaktiv(v.id);
+            const inaktiv = istInaktivVerein(v);
+            const inaktivGesetzt = v.status === "inaktiv"; // aktiver Verein, vom Systemadmin inaktiv gesetzt
             const links = vorschauLinks.filter((l) => l.vereinId === v.id);
             const kontakt = kontakte.get(v.id);
             // Längster noch gültiger Link: er steht in der Nachricht, damit er möglichst lange hält.
@@ -347,7 +351,10 @@ export default async function SystemVereinePage({
                   )}
                   {inaktiv && (
                     <p className="text-xs text-muted-foreground">
-                      Seit {formatDate(kontakte.get(v.id)!.inaktivSeit!)} inaktiv: keine Vorschau, keine Abrufe, keine weitere Ansprache. Alle Daten sind erhalten.
+                      {kontakte.get(v.id)?.inaktivSeit ? `Seit ${formatDate(kontakte.get(v.id)!.inaktivSeit!)} inaktiv` : "Inaktiv"}
+                      {inaktivGesetzt
+                        ? ": Zugang gesperrt, keine öffentliche Seite, keine Abrufe, keine Mails. Alle Daten sind erhalten."
+                        : ": keine Vorschau, keine Abrufe, keine weitere Ansprache. Alle Daten sind erhalten."}
                     </p>
                   )}
 
@@ -394,6 +401,13 @@ export default async function SystemVereinePage({
                           </ConfirmSubmitButton>
                         </form>
                       </>
+                    ) : inaktivGesetzt ? (
+                      <form action={vereinReaktivieren}>
+                        <input type="hidden" name="vereinId" value={v.id} />
+                        <SubmitButton size="sm" variant="outline" pendingText="Reaktiviert…">
+                          Reaktivieren
+                        </SubmitButton>
+                      </form>
                     ) : supportFreigabeAktiv(v.supportZugriffBis) ? (
                       <form action={treuhandStarten} className="flex flex-wrap items-center gap-2">
                         <input type="hidden" name="vereinId" value={v.id} />
@@ -408,6 +422,20 @@ export default async function SystemVereinePage({
                       </form>
                     ) : (
                       <span className="text-xs text-muted-foreground">Kein Support-Zugriff freigegeben</span>
+                    )}
+                    {v.status === "aktiv" && !v.istDemo && (
+                      <form action={vereinInaktivSetzen}>
+                        <input type="hidden" name="vereinId" value={v.id} />
+                        <ConfirmSubmitButton
+                          size="sm"
+                          variant="outline"
+                          className="text-destructive"
+                          pendingText="Setzt…"
+                          confirmText={`Verein „${v.name}“ inaktiv setzen (z.B. Rechnung nicht bezahlt)? Der Zugang wird gesperrt, die öffentliche Seite verschwindet, es gibt keine Abrufe und keine Mails mehr. Alle Daten bleiben, Reaktivieren (oder „Als bezahlt markieren“ unter Abrechnung) geht jederzeit.`}
+                        >
+                          Inaktiv setzen
+                        </ConfirmSubmitButton>
+                      </form>
                     )}
                   </div>
 
