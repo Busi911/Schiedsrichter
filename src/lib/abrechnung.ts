@@ -72,7 +72,8 @@ export type ZahlungsArt =
   | "bezahlt"
   | "bald_faellig" // Periode läuft in höchstens VORLAUF_TAGE Tagen ab, oder erste Rechnung innerhalb der Frist
   | "ueberfaellig" // Fälligkeit überschritten, Karenz läuft
-  | "gesperrt"; // Fälligkeit + Karenz überschritten (und die Sperre ist nicht ausgesetzt)
+  | "gesperrt" // Fälligkeit + Karenz überschritten (und die Sperre ist nicht ausgesetzt)
+  | "inaktiv"; // vom Systemadmin inaktiv gesetzt (z.B. Rechnung nicht bezahlt): Zugang gesperrt, öffentliche Seite weg, kein Abruf (Daten bleiben)
 
 export type ZahlungsEingabe = {
   status: "vorbereitung" | "aktiv" | "inaktiv";
@@ -90,6 +91,7 @@ export type ZahlungsStand = { art: ZahlungsArt; faelligAm: Date | null; sperreAb
 export function zahlungsStand(v: ZahlungsEingabe, jetzt: Date): ZahlungsStand {
   const leer = (art: ZahlungsArt): ZahlungsStand => ({ art, faelligAm: null, sperreAb: null, tageBisFaellig: null });
   if (v.status === "vorbereitung") return leer("vorbereitung");
+  if (v.status === "inaktiv") return leer("inaktiv");
   if (v.tarif === "befreit") return leer("befreit");
   if (!v.zahlungBis && v.testphaseBis && !v.weiternutzungBestaetigtAm) {
     if (jetzt.getTime() < v.testphaseBis.getTime()) {
@@ -123,10 +125,11 @@ export const ZAHLUNGS_TEXT: Record<ZahlungsArt, string> = {
   bald_faellig: "Rechnung/Zahlung bald fällig",
   ueberfaellig: "Überfällig",
   gesperrt: "Gesperrt",
+  inaktiv: "Inaktiv (vom Systemadmin gesetzt)",
 };
 
 // Dringlichkeit für die Sortierung der Liste (Dringendes zuerst).
-export const ZAHLUNGS_RANG: Record<ZahlungsArt, number> = { gesperrt: 0, testphase_abgelaufen: 1, ueberfaellig: 1, bald_faellig: 2, testphase: 3, beta_kostenlos: 3, bezahlt: 4, befreit: 5, vorbereitung: 6 };
+export const ZAHLUNGS_RANG: Record<ZahlungsArt, number> = { inaktiv: 0, gesperrt: 0, testphase_abgelaufen: 1, ueberfaellig: 1, bald_faellig: 2, testphase: 3, beta_kostenlos: 3, bezahlt: 4, befreit: 5, vorbereitung: 6 };
 
 const plusJahr = (d: Date) => {
   const n = new Date(d.getTime());

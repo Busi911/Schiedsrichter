@@ -134,7 +134,7 @@ export default async function GesundheitPage({ searchParams }: { searchParams: P
                   <div className="min-w-0">
                     <h2 className="font-heading text-base leading-snug font-semibold [overflow-wrap:anywhere]">{v.name}</h2>
                     <p className="text-xs text-muted-foreground">
-                      {v.status === "vorbereitung" ? "In Vorbereitung · " : ""}
+                      {v.status === "vorbereitung" ? "In Vorbereitung · " : v.status === "inaktiv" ? "Inaktiv · " : ""}
                       Zuletzt aktiv: {vorZeit(k.letzteAktivitaet, jetzt)}
                     </p>
                   </div>

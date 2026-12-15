@@ -271,18 +271,20 @@ export async function starthilfeImportieren(formData: FormData) {
   redirect(`/system/gesundheit?${params.toString()}`);
 }
 
-// Verein in Vorbereitung "inaktiv" setzen (keine Rückmeldung): nichts wird gelöscht, keine Vorschau/Abrufe/Ansprache mehr, jederzeit reaktivierbar.
+// Verein "inaktiv" setzen: in Vorbereitung (keine Rückmeldung) oder aktiv (z.B. Rechnung nicht bezahlt). Nichts wird gelöscht, jederzeit reaktivierbar.
 export async function vereinInaktivSetzen(formData: FormData) {
   const session = await requireSystemAdmin();
   await setzeVereinInaktiv(text(formData, "vereinId"), session.user.email ?? session.user.id);
   revalidatePath("/system/vereine");
+  revalidatePath("/system/abrechnung");
 }
 
-// Reaktivieren: neuer 7-Tage-Vorschau-Link, der nächste Sync-Lauf lädt die Daten nach.
+// Reaktivieren: in Vorbereitung neuer 7-Tage-Vorschau-Link, ein inaktiv gesetzter aktiver Verein wird wieder aktiv; der nächste Sync-Lauf lädt die Daten nach.
 export async function vereinReaktivieren(formData: FormData) {
   const session = await requireSystemAdmin();
   await reaktiviereVerein(text(formData, "vereinId"), session.user.email ?? session.user.id);
   revalidatePath("/system/vereine");
+  revalidatePath("/system/abrechnung");
 }
 
 // Reparatur für einen AKTIVEN Verein ohne Admin (sollte nie vorkommen): eine vorhandene Person des Vereins (per E-Mail) zum Admin machen

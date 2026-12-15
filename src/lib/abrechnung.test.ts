@@ -162,3 +162,11 @@ describe("Ankündigung des Beta-Endes", () => {
     expect(sollBetaEndeMailSenden({ ...beta, status: "vorbereitung" }, new Date("2026-11-05T08:00:00Z"))).toBe(false);
   });
 });
+
+describe("inaktiv gesetzter Verein", () => {
+  it("ist unabhängig von Tarif und Zahlung inaktiv (Zugang gesperrt)", () => {
+    expect(zahlungsStand({ ...basis, status: "inaktiv" }, tag("2026-12-10")).art).toBe("inaktiv");
+    expect(zahlungsStand({ ...basis, status: "inaktiv", tarif: "befreit" }, tag("2026-12-10")).art).toBe("inaktiv");
+    expect(zahlungsStand({ ...basis, status: "inaktiv", zahlungBis: tag("2027-12-01") }, tag("2026-12-10")).art).toBe("inaktiv");
+  });
+});

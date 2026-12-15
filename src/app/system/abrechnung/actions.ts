@@ -11,6 +11,7 @@ import { berlinOffset, formatDatum } from "@/lib/format";
 import { sendeZahlungBestaetigung } from "@/lib/zahlung-erinnerung";
 import { requireSystemAdmin } from "@/lib/session";
 import { schreibeProtokoll } from "@/lib/treuhand";
+import { reaktiviereVerein, setzeVereinInaktiv } from "@/lib/verein-inaktiv";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const meldung = (art: "ok" | "fehler", text: string) => `/system/abrechnung?${art}=${encodeURIComponent(text.slice(0, 500))}`;
@@ -70,9 +71,12 @@ export async function alsBezahltMarkieren(formData: FormData) {
   if (Number.isNaN(bis.getTime()) || bis.getTime() < Date.now()) redirect(meldung("fehler", "Das Datum muss in der Zukunft liegen."));
   await adminDb.update(vereine).set({ zahlungBis: bis, zahlungFaelligAm: null, zahlungMailMarke: null }).where(eq(vereine.id, v.id));
   await schreibeProtokoll(v.id, "zahlung_erfasst", session.user.email ?? "Systemadmin", `Bezahlt bis ${formatDatum(bis)}`);
+  // Ein wegen Nichtzahlung inaktiv gesetzter Verein ist mit der Zahlung sofort wieder aktiv (vor der Bestätigungsmail, die nur an aktive Vereine geht).
+  const warInaktiv = v.status === "inaktiv";
+  if (warInaktiv) await reaktiviereVerein(v.id, session.user.email ?? "Systemadmin");
   const mails = await sendeZahlungBestaetigung(v.id);
   revalidatePath("/system/abrechnung");
-  redirect(meldung("ok", `${v.name}: bezahlt bis ${formatDatum(bis)}.${mails ? ` Bestätigung an ${mails} Empfänger gesendet.` : ""}`));
+  redirect(meldung("ok", `${v.name}: bezahlt bis ${formatDatum(bis)}.${warInaktiv ? " Wieder aktiv." : ""}${mails ? ` Bestätigung an ${mails} Empfänger gesendet.` : ""}`));
 }
 
 // Erstes Zahlungsziel je Verein verschieben (z.B. Beta für diesen Verein verlängern). Leeres Datum = Standard (Beta-Tester: 31.12.2026). Gilt nur, solange noch nichts bezahlt ist.
@@ -100,4 +104,26 @@ export async function sperreUmschalten(formData: FormData) {
   await schreibeProtokoll(v.id, v.zahlungSperreAus ? "sperre_scharf" : "sperre_ausgesetzt", session.user.email ?? "Systemadmin");
   revalidatePath("/system/abrechnung");
   redirect(meldung("ok", `${v.name}: Sperre ${v.zahlungSperreAus ? "wieder aktiv" : "ausgesetzt"}.`));
+}
+
+// Verein inaktiv setzen (z.B. Rechnung nicht bezahlt): Zugang gesperrt, öffentliche Seite weg, kein Abruf, keine Mails. Daten bleiben (lib/verein-inaktiv.ts).
+export async function inaktivSetzen(formData: FormData) {
+  const session = await requireSystemAdmin();
+  const v = await ladeVerein(formData);
+  if (v.status !== "aktiv" || v.istDemo) redirect(meldung("fehler", `${v.name} ist nicht aktiv.`));
+  await setzeVereinInaktiv(v.id, session.user.email ?? "Systemadmin", "Abrechnung (z.B. Rechnung nicht bezahlt)");
+  revalidatePath("/system/abrechnung");
+  revalidatePath("/system/vereine");
+  redirect(meldung("ok", `${v.name}: inaktiv gesetzt.`));
+}
+
+// Inaktiven Verein ohne Zahlung wieder freischalten.
+export async function reaktivieren(formData: FormData) {
+  const session = await requireSystemAdmin();
+  const v = await ladeVerein(formData);
+  if (v.status !== "inaktiv") redirect(meldung("fehler", `${v.name} ist nicht inaktiv.`));
+  await reaktiviereVerein(v.id, session.user.email ?? "Systemadmin");
+  revalidatePath("/system/abrechnung");
+  revalidatePath("/system/vereine");
+  redirect(meldung("ok", `${v.name}: wieder aktiv.`));
 }

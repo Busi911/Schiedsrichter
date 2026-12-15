@@ -90,6 +90,7 @@ export const holeVerein = cache(async (slug: string) => {
   const [verein] = await mitColdStartRetry(() =>
     adminDb.select({ status: vereine.status }).from(vereine).where(eq(vereine.id, ligaVerein.vereinId))
   );
+  if (verein?.status === "inaktiv") return undefined; // vom Systemadmin inaktiv gesetzt (z.B. Rechnung nicht bezahlt)
   if (verein?.status === "vorbereitung" && !(await ermittleVorschau(ligaVerein.vereinId))) {
     return undefined;
   }

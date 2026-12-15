@@ -214,13 +214,14 @@ export async function holeProtokoll(vereinId: string, limit = 15) {
 }
 
 // Für den Mailversand: Empfänger, die zu einem Verein im Vorbereitungs-Modus
-// gehören, bekommen keine Mails (der Verein ist noch nicht "live").
-export async function istEmpfaengerGesperrt(email: string): Promise<boolean> {
+// gehören, bekommen keine Mails (der Verein ist noch nicht "live"). Ein inaktiv gesetzter Verein (z.B. Rechnung
+// nicht bezahlt) bekommt ebenfalls keine Mails, außer `auchBeiInaktiv` (Login-Link: sonst sähe die Person nie die Sperrseite).
+export async function istEmpfaengerGesperrt(email: string, auchBeiInaktiv = false): Promise<boolean> {
   const [treffer] = await adminDb
     .select({ status: vereine.status })
     .from(users)
     .innerJoin(vereine, eq(vereine.id, users.vereinId))
     .where(sql`lower(${users.email}) = ${email.trim().toLowerCase()}`)
     .limit(1);
-  return treffer?.status === "vorbereitung";
+  return treffer?.status === "vorbereitung" || (treffer?.status === "inaktiv" && !auchBeiInaktiv);
 }

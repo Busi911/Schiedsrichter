@@ -106,7 +106,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           email,
           "Dein Login-Link für HandballerPate",
           loginMailText(url),
-          loginMailHtml(url)
+          loginMailHtml(url),
+          { auchBeiInaktiv: true }
         );
       },
     }),

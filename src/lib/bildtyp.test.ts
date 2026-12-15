@@ -52,7 +52,7 @@ describe("holeNuligaBild (Download)", () => {
     return (await import("./nuliga/client")).holeNuligaBild;
   };
 
-  it("sendet mit Seitenkontext Cookies und Referer, bleibt aber beim ehrlichen User-Agent", async () => {
+  it("sendet mit Seitenkontext Cookies und Referer, bleibt aber beim gemeinsamen nuLiga-User-Agent", async () => {
     let gesehen: Record<string, string> = {};
     vi.stubGlobal("fetch", async (_u: string, init: { headers: Record<string, string> }) => {
       gesehen = init.headers;
@@ -62,7 +62,8 @@ describe("holeNuligaBild (Download)", () => {
     await (await lade())(URL_OK, kontext);
     expect(gesehen.Cookie).toBe(kontext.cookie);
     expect(gesehen.Referer).toBe(kontext.referer);
-    expect(gesehen["User-Agent"]).toContain("Handballerpate");
+    // Seit Dez. 2026 blockt das nuLiga-CDN App-User-Agents: Standard ist der curl-User-Agent (nuliga/client.ts), kein Browser-User-Agent.
+    expect(gesehen["User-Agent"]).toBe(process.env.NULIGA_USER_AGENT ?? "curl/8.14.1");
     expect(gesehen.Accept).toContain("image/svg+xml");
     // ohne Kontext: weder Cookie noch Referer
     await (await lade())(URL_OK);

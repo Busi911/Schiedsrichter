@@ -19,6 +19,7 @@ export default async function GesperrtSeite() {
   const u = (await auth())?.user;
   const verein = u?.vereinId ? await adminDb.query.vereine.findFirst({ where: eq(vereine.id, u.vereinId) }) : null;
   const testAbgelaufen = !!verein && zahlungsStand(verein, new Date()).art === "testphase_abgelaufen";
+  const inaktiv = verein?.status === "inaktiv";
   if (testAbgelaufen && verein) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center p-6">
@@ -73,8 +74,10 @@ export default async function GesperrtSeite() {
           <Logo className="mb-1 size-10 text-primary" />
           <CardTitle className="text-xl">Zugang gesperrt</CardTitle>
           <CardDescription>
-            Der Zugang für euren Verein ist gesperrt, weil die Zahlung noch aussteht. Eure Daten bleiben erhalten. Sobald die Zahlung eingegangen ist, wird der
-            Zugang wieder freigeschaltet. Fragen zur Rechnung bitte an{" "}
+            {inaktiv
+              ? "Der Zugang für euren Verein wurde deaktiviert (z.B. weil die Rechnung nicht bezahlt wurde); auch die öffentliche Vereinsseite ist abgeschaltet. Eure Daten bleiben erhalten. Sobald die Zahlung eingegangen ist, wird der Zugang wieder freigeschaltet."
+              : "Der Zugang für euren Verein ist gesperrt, weil die Zahlung noch aussteht. Eure Daten bleiben erhalten. Sobald die Zahlung eingegangen ist, wird der Zugang wieder freigeschaltet."}{" "}
+            Fragen zur Rechnung bitte an{" "}
             <a href={`mailto:${KONTAKT_EMAIL}`} className="underline underline-offset-2">
               {KONTAKT_EMAIL}
             </a>
