@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { baueMonatsUrls, parseNuligaSeite } from "./nuliga-scraper";
+import { describe, expect, it, vi } from "vitest";
+import { baueMonatsUrls, parseNuligaSeite, holeNuligaJson } from "./nuliga-scraper";
 
 describe("baueMonatsUrls", () => {
   it("erzeugt pro Halle die angegebene Anzahl Monats-URLs, rollierend ab dem übergebenen Datum", () => {
@@ -187,4 +187,24 @@ describe("parseNuligaSeite", () => {
     const { events } = parseNuligaSeite(html, "1");
     expect(events[0].start).toBe("2026-12-15T18:00:00+01:00");
   });
+});
+
+it("lädt jeden Hallenmonat einmal, höchstens zwei gleichzeitig, isoliert Fehler", async () => {
+  let aktiv = 0, maximum = 0;
+  const holen = vi.fn(async (url: string) => {
+    maximum = Math.max(maximum, ++aktiv);
+    await Promise.resolve();
+    aktiv--;
+    return new Response("<table></table>", { status: url === holen.mock.calls[0][0] ? 503 : 200 });
+  });
+  vi.stubGlobal("fetch", holen);
+  try {
+    const r = await holeNuligaJson(["123", "123"], 3);
+    expect(holen).toHaveBeenCalledTimes(4);
+    expect(maximum).toBe(2);
+    expect(r.fehler).toHaveLength(1);
+    expect(r.diagnose).toHaveLength(3);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

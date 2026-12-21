@@ -54,10 +54,33 @@ export async function leseKalender(text: string) {
   const anzahl = inhalt.match(/^BEGIN:VEVENT\r?$/gm)?.length ?? 0;
   if (!inhalt.startsWith("BEGIN:VCALENDAR") || !inhalt.endsWith("END:VCALENDAR")
       || !anzahl || anzahl !== inhalt.match(/^END:VEVENT\r?$/gm)?.length) throw new Error("Unvollständiger Kalender.");
-  const events = await kalender.parseICS(inhalt);
+  // node-ical führt identische UIDs schon beim Lesen zusammen. Vorübergehend
+  // nummerieren, damit die Auswahl unabhängig von der Reihenfolge bleibt.
+  let nummer = 0;
+  const getrennt = inhalt.replace(/\r?\n[ \t]/g, "").replace(
+    /^UID:/gmi, () => `UID:${++nummer}-`
+  );
+  const events = await kalender.parseICS(getrennt);
   const spiele = Object.values(events).filter(e => e?.type === "VEVENT");
-  if (spiele.length !== anzahl || spiele.some(e => !e.uid?.trim() || !e.start || !Number.isFinite(+e.start))) {
-    throw new Error("Kalendereinträge fehlen oder sind ungültig.");
+  const fehler = () => new Error("Kalendereinträge fehlen oder sind ungültig.");
+  if (spiele.length !== anzahl || nummer !== anzahl) throw fehler();
+  const auswahl = new Map<string, (typeof spiele)[number]>();
+  for (const e of spiele) {
+    if (typeof e.uid !== "string" || !/^\d+-/.test(e.uid)) throw fehler();
+    e.uid = e.uid.replace(/^\d+-/, "");
+    if (!e.uid.trim() || e.recurrenceid ||
+        (e.status !== "CANCELLED" && (!e.start || !Number.isFinite(+e.start))) ||
+        (e.end && !Number.isFinite(+e.end)) ||
+        !Number.isSafeInteger(e.sequence ?? 0) || (e.sequence ?? 0) < 0 ||
+        (e.lastmodified && !Number.isFinite(+e.lastmodified))) throw fehler();
+    const alt = auswahl.get(e.uid);
+    if (alt) {
+      const folge = (e.sequence ?? 0) - (alt.sequence ?? 0);
+      const zeit = e.lastmodified && alt.lastmodified ? +e.lastmodified - +alt.lastmodified : 0;
+      if (!folge && !zeit) throw fehler();
+      if ((folge || zeit) < 0) continue;
+    }
+    auswahl.set(e.uid, e);
   }
-  return events;
+  return Object.fromEntries(auswahl);
 }

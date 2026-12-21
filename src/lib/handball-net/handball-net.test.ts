@@ -509,3 +509,14 @@ describe("vollständiger Seitenabruf", () => {
     await expect(holeAlleSeiten(async () => ({ data: [{ id: 1 }], pagination: { last_page: 16 } }), "/api/new/matches?team_id=1")).rejects.toThrow("unvollständig");
   });
 });
+
+it("übernimmt Überlappungen einmal, stoppt bei Wiederholung und Konflikten", async () => {
+  const laden = (data: unknown[], current_page = 2) => holeAlleSeiten(async url => ({
+    data: url.endsWith("page=1") ? [{ id: 1 }] : data,
+    pagination: { current_page: url.endsWith("page=1") ? 1 : current_page, last_page: 2 },
+  }), "/spiele");
+  await expect(laden([{ id: 1 }, { id: 2 }])).resolves.toEqual([{ id: 1 }, { id: 2 }]);
+  await expect(laden([{ id: 1 }])).rejects.toThrow("wiederholte");
+  await expect(laden([{ id: 1, status: 2 }])).rejects.toThrow("widersprüchliche");
+  await expect(laden([{ id: 2 }], 1)).rejects.toThrow("unvollständig");
+});

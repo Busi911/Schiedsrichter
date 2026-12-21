@@ -37,13 +37,14 @@ export type SyncProfil = {
 
 // zuordnung = Stand der Team-Zuordnungen beim Abruf: wird ein Team später zugeordnet, müssen bereits geholte Seiten erneut gelesen werden, damit seine
 // Spiele nachgeladen werden (sonst fehlten sie bis zum nächsten Auffrischen).
-export type RundenMeta = { erstes: string | null; letztes: string | null; begonnen: number; beendet: number; gesamt: number; zuordnung?: string };
+export type RundenMeta = { spieltage?: string[]; erstes: string | null; letztes: string | null; begonnen: number; beendet: number; gesamt: number; zuordnung?: string };
 
 const BEGONNEN: MatchStatus[] = ["finished", "live", "halftime", "interrupted"];
 
 export function berechneRundenMeta(spiele: QuellSpiel[]): RundenMeta {
   const daten = spiele.map((s) => s.datum).filter((d): d is string => !!d).sort();
   return {
+    spieltage: [...new Set(daten)],
     erstes: daten[0] ?? null,
     letztes: daten.at(-1) ?? null,
     begonnen: spiele.filter((s) => (s.status && BEGONNEN.includes(s.status)) || (s.homeScore !== null && s.status !== null)).length,
@@ -56,7 +57,8 @@ export function leseRundenMeta(roh: unknown): RundenMeta | null {
   if (typeof roh !== "object" || roh === null) return null;
   const m = roh as Record<string, unknown>;
   const zahl = (x: unknown) => (typeof x === "number" ? x : 0);
-  return { erstes: typeof m.erstes === "string" ? m.erstes : null, letztes: typeof m.letztes === "string" ? m.letztes : null, begonnen: zahl(m.begonnen), beendet: zahl(m.beendet), gesamt: zahl(m.gesamt), zuordnung: typeof m.zuordnung === "string" ? m.zuordnung : "" };
+  return { spieltage: Array.isArray(m.spieltage) && m.spieltage.every(d => typeof d === "string") ? m.spieltage : undefined,
+    erstes: typeof m.erstes === "string" ? m.erstes : null, letztes: typeof m.letztes === "string" ? m.letztes : null, begonnen: zahl(m.begonnen), beendet: zahl(m.beendet), gesamt: zahl(m.gesamt), zuordnung: typeof m.zuordnung === "string" ? m.zuordnung : "" };
 }
 
 const MIN = 60_000;
@@ -77,7 +79,11 @@ export function rundeFaellig(a: { letzterErfolgAm: Date | null; meta: RundenMeta
   const laeuft = m.begonnen > m.beendet;
   const von = m.erstes ? Date.parse(`${m.erstes}T00:00:00Z`) - 6 * STUNDE : null;
   const bis = (m.letztes ?? m.erstes) ? Date.parse(`${m.letztes ?? m.erstes}T00:00:00Z`) + 30 * STUNDE : null;
-  const nah = von !== null && bis !== null && jetzt.getTime() >= von && jetzt.getTime() <= bis;
+  // Nachholspiele erzeugen oft wochenlange Lücken innerhalb einer Runde.
+  const nah = m.spieltage?.length ? m.spieltage.some(d => {
+    const abstand = jetzt.getTime() - Date.parse(d + "T00:00:00Z");
+    return abstand >= -6 * STUNDE && abstand <= 30 * STUNDE;
+  }) : von !== null && bis !== null && jetzt.getTime() >= von && jetzt.getTime() <= bis;
   if (laeuft || nah) return alter >= 10 * MIN ? "heiss" : null;
   if (m.beendet < m.gesamt) return alter >= 6 * STUNDE ? "offen" : null;
   return alter >= 7 * TAG ? "ruhig" : null;
@@ -255,6 +261,7 @@ export async function synchronisiereSpieltage(opt: SpieltagSyncOptionen): Promis
       anfragen++;
       const html = await hole(pf.spieltagPfad(liga, r));
       const p = pf.parse(html, { liga, saison, spieltag: r });
+      if (!nurTabelle && (p.warnungen.length || !p.spiele.length)) problem = true;
       const m = { ...berechneRundenMeta(p.spiele), zuordnung: zuordnungsStand };
       metaJeRunde.set(r, m);
       geholt.set(r, { runde: r, spiele: p.spiele, tabelle: p.tabelle, teams: p.teams });

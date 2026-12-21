@@ -64,7 +64,7 @@ export function baueMonatsUrls(
   const federation = VERBAND_FEDERATIONS[verband] ?? VERBAND_FEDERATIONS.HHV;
   const urls: MonatsUrl[] = [];
 
-  for (const locationId of hallenIds) {
+  for (const locationId of new Set(hallenIds)) {
     let jahr = jetzt.getFullYear();
     let monat = jetzt.getMonth() + 1; // 1-12
     for (let i = 0; i < anzahlMonateRueckwaerts; i++) {
@@ -268,8 +268,10 @@ export async function holeNuligaJson(
     { location: { id: string; name: string }; events: NuligaEvent[] }
   >();
 
-  for (const eintrag of urls) {
-    try {
+  // Zwei Abrufe gleichzeitig, Auswertung weiter in Monatsreihenfolge.
+  for (let i = 0; i < urls.length; i += 2) {
+    const gruppe = urls.slice(i, i + 2);
+    const antworten = await Promise.allSettled(gruppe.map(async eintrag => {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 20_000);
       let html: string;
@@ -288,29 +290,37 @@ export async function holeNuligaJson(
         clearTimeout(timeout);
       }
 
-      const { locationName, events } = parseNuligaSeite(html, eintrag.locationId);
-      const zeilenGefunden = (html.match(/<tr\b/gi) ?? []).length;
-      diagnose.push({
-        locationId: eintrag.locationId,
-        requestedMonth: eintrag.requestedMonth,
-        httpStatus,
-        htmlLaenge: html.length,
-        zeilenGefunden,
-        eventsGefunden: events.length,
-      });
+      return { html, httpStatus };
+    }));
+    for (const [index, antwort] of antworten.entries()) {
+      const eintrag = gruppe[index];
+      try {
+        if (antwort.status === "rejected") throw antwort.reason;
+        const { html, httpStatus } = antwort.value;
+        const { locationName, events } = parseNuligaSeite(html, eintrag.locationId);
+        const zeilenGefunden = (html.match(/<tr\b/gi) ?? []).length;
+        diagnose.push({
+          locationId: eintrag.locationId,
+          requestedMonth: eintrag.requestedMonth,
+          httpStatus,
+          htmlLaenge: html.length,
+          zeilenGefunden,
+          eventsGefunden: events.length,
+        });
 
-      const block = blockByLocation.get(eintrag.locationId) ?? {
-        location: { id: eintrag.locationId, name: locationName },
-        events: [],
-      };
-      block.events.push(...events);
-      blockByLocation.set(eintrag.locationId, block);
-    } catch (err) {
-      fehler.push({
-        locationId: eintrag.locationId,
-        requestedMonth: eintrag.requestedMonth,
-        grund: err instanceof Error ? err.message : String(err),
-      });
+        const block = blockByLocation.get(eintrag.locationId) ?? {
+          location: { id: eintrag.locationId, name: locationName },
+          events: [],
+        };
+        block.events.push(...events);
+        blockByLocation.set(eintrag.locationId, block);
+      } catch (err) {
+        fehler.push({
+          locationId: eintrag.locationId,
+          requestedMonth: eintrag.requestedMonth,
+          grund: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
   }
 

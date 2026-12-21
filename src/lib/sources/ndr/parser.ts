@@ -360,10 +360,9 @@ export function parseNdrSeite(html: string, k: { liga: BundesLiga; saison: strin
 export function parseNdrSpieltag(html: string, k: { liga: BundesLiga; saison: string; spieltag: number; jetzt?: Date }) {
   const s = parseNdrSeite(html, k);
   const warnungen = [...s.warnungen];
-  let spiele = s.spiele.filter((x) => x.spieltag === k.spieltag);
+  const spiele = s.spiele.filter((x) => x.spieltag === k.spieltag);
   if (spiele.length === 0 && s.spieltage.length === 1) {
     warnungen.push(`Seite zeigt Spieltag ${s.spieltage[0]} statt ${k.spieltag}`);
-    spiele = s.spiele.filter((x) => x.spieltag === s.spieltage[0]);
   }
   if (spiele.length === 0 && s.spieltage.length > 1) warnungen.push(`Spieltag ${k.spieltag}: keine Spiele auf der Seite`);
   const tabelle = s.tabellen.get(k.spieltag) ?? (s.tabellen.size === 1 ? [...s.tabellen.values()][0] : [...s.tabellen].filter(([n]) => n !== null).sort((a, b) => (b[0] ?? 0) - (a[0] ?? 0))[0]?.[1] ?? []);

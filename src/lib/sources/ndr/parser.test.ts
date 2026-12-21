@@ -90,3 +90,9 @@ describe("ndr: 1. HBL (Seite je Spieltag)", () => {
     expect(() => parseNdrSeite("<html><body><p>Nichts</p></body></html>", { liga: "hbl1", saison: "2026/27" })).toThrow(QuellLayoutFehler);
   });
 });
+
+it("übernimmt keine Spiele eines falschen einzelnen Spieltags", () => {
+  const r = parseNdrSpieltag(HBL1, { liga: "hbl1", saison: "2026/27", spieltag: 3, jetzt: JETZT });
+  expect(r.spiele).toEqual([]);
+  expect(r.warnungen.join(" ")).toContain("statt 3");
+});
