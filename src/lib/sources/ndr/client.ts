@@ -5,7 +5,7 @@ import { NDR_BASIS } from "./urls";
 
 // HTTP-Zugriff auf die ÖFFENTLICHEN Ergebnisseiten von ndr.de (kein Login, keine Cookies, keine private Schnittstelle, keine Browser-Tarnung).
 // Rücksicht: sequenziell mit Mindestabstand, Timeout, ein Wiederholungsversuch bei 429/5xx, ehrlicher User-Agent, nur Pfade unter /sport/ergebnisse/.
-// Gleiche Seiten werden innerhalb eines Laufs nur einmal geholt (die 2. HBL steht auf EINER Seite für alle Spieltage).
+// Gleiche Seiten werden innerhalb eines Laufs nur einmal geholt.
 
 const MIN_ABSTAND_MS = Number(process.env.NDR_MIN_ABSTAND_MS ?? 1000);
 const seiten = leseCache<string>();
@@ -18,6 +18,7 @@ export const holeNdrSeite: HoleSeite = async (pfad) => {
   if (!/^\/sport\/ergebnisse\/[A-Za-z0-9\-_~.%]+$/.test(pfad)) throw new Error("ndr.de-Pfad muss mit /sport/ergebnisse/ beginnen");
   return seiten(pfad, async () => {
     const { text } = await oeffentlicherGet(NDR_BASIS + pfad, {
+      redirect: "manual", // Kein stiller Wechsel auf die allgemeine Ergebnisseite.
       headers: { "User-Agent": process.env.NDR_USER_AGENT ?? "Handballerpate/1.0 (Vereinsseiten; öffentliche Spieldaten)", Accept: "text/html", "Accept-Language": "de-DE,de;q=0.9" },
     }, async () => {
       const rest = letzterRequest + MIN_ABSTAND_MS - Date.now();

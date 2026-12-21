@@ -1,3 +1,4 @@
+import { spieltagHtml } from "./__fixtures__/spieltag";
 // Sync der Quelle ndr.de gegen ein echtes Postgres (nur mit TEST_DATABASE_ADMIN_URL). HTTP ist durch die nachgebaute Fixture ersetzt.
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -27,7 +28,7 @@ describe.skipIf(!ADMIN_URL)("ndr-Sync (Postgres)", () => {
     return HBL2;
   };
   const lauf = (extra: { nurTabelle?: boolean; maxSeiten?: number } = {}) =>
-    synchronisiereSpieltage({ db, hole, liga: "hbl2", saison: "2026/27", jetzt, profil: ndrSyncProfil(2026), maxSeiten: 8, ...extra });
+    synchronisiereSpieltage({ db, hole: extra.nurTabelle ? async () => HBL2.replaceAll("6. Spieltag", "1. Spieltag") : hole, liga: "hbl2", saison: "2026/27", jetzt, profil: ndrSyncProfil(), maxSeiten: 8, ...extra });
   const raeumeAuf = async () => {
     await db.delete(schema.ligaVereine);
     await db.delete(schema.ligaGruppen);
@@ -70,5 +71,34 @@ describe.skipIf(!ADMIN_URL)("ndr-Sync (Postgres)", () => {
     expect(ident.map((i) => i.externeId)).toEqual(["mannschafthandball403"]);
     const zweiter = await lauf();
     expect(zweiter.aktualisiert).toBe(0);
+  });
+
+  it("erhält md33 und dessen Erfolgszeitpunkt bei einer Ersatzseite für md16", async () => {
+    const importiere = (html: string) => synchronisiereSpieltage({
+      db, liga: "hbl2", saison: "2026/27", jetzt, profil: ndrSyncProfil(), voll: true,
+      hole: async pfad => {
+        if (!pfad.endsWith("_matchDay-33.html")) throw new Error("Keine Testseite");
+        return html;
+      },
+    });
+    const stand = () => db.query.ligaQuellenAbrufe.findFirst({
+      where: eq(schema.ligaQuellenAbrufe.schluessel, "hbl2:2026/27:md33"),
+    });
+    const spiele = () => db.select().from(schema.ligaSpiele).where(eq(schema.ligaSpiele.spieltag, 33));
+    await importiere(spieltagHtml(33));
+    const vorher = await spiele();
+    expect(vorher).toHaveLength(1); // nur der zugeordnete Verein
+    const gut = await stand();
+    expect(gut?.status).toBe("ok");
+    expect(gut?.letzterErfolgAm).toBeInstanceOf(Date);
+    for (const falsch of [
+      spieltagHtml(16),
+      spieltagHtml(33).replace("2. Handball", "1. Handball"),
+      spieltagHtml(33).replace("2026/27", "2025/26"),
+    ]) {
+      expect((await importiere(falsch)).status).toBe("fehler");
+      expect(await stand()).toMatchObject({ status: "fehler", letzterErfolgAm: gut!.letzterErfolgAm });
+      expect(await spiele()).toEqual(vorher);
+    }
   });
 });

@@ -4,7 +4,7 @@ import { saisonLabel } from "@/lib/saison";
 import { BUNDESLIGEN, type BundesLiga } from "../match";
 import { alleMit, attr, parseHtml, textInhalt } from "../spieltag/html";
 import { holeNdrSeite } from "./client";
-import { parseNdrSeite } from "./parser";
+import { parseNdrSpieltag } from "./parser";
 import { NDR_BASIS, spieltagPfad } from "./urls";
 
 // Testimport/Diagnose der ndr.de-Seiten (nur Systemadmin, SCHREIBT NICHTS): Abruf, was der Parser erkennt (Spiele, Teams, aktueller Spieltag,
@@ -27,7 +27,7 @@ const auszug = (html: string, index: number, vor = 200, nach = 1200) => maskiere
 
 export async function diagnostiziereNdr(liga: BundesLiga, spieltag = 1, jetzt = new Date()): Promise<SeitenDiagnose[]> {
   const saison = saisonLabel(jetzt);
-  const pfad = spieltagPfad(liga, spieltag, Number(saison.slice(0, 4)));
+  const pfad = spieltagPfad(liga, spieltag);
   const d: SeitenDiagnose = { name: `${BUNDESLIGEN[liga].kurz} (Spieltag ${spieltag})`, pfad, url: `${NDR_BASIS}${pfad}`, ms: 0, zeichen: null, fehler: null, ergebnis: [], roh: [], auszuege: [] };
   const start = Date.now();
   try {
@@ -67,14 +67,12 @@ export async function diagnostiziereNdr(liga: BundesLiga, spieltag = 1, jetzt = 
     const t = /Platz[\s\S]{0,300}?Punkte/.exec(html);
     if (t) d.auszuege.push({ titel: "Um den Tabellenkopf (Platz … Punkte)", html: auszug(html, t.index, 300, 1600) });
     try {
-      const r = parseNdrSeite(html, { liga, saison, jetzt });
-      const tab = [...r.tabellen].map(([n, z]) => `Tabelle ${n ?? "?"}. Spieltag: ${z.length} Zeilen`);
+      const r = parseNdrSpieltag(html, { liga, saison, spieltag, jetzt });
+      if (r.warnungen.length) d.fehler = r.warnungen.join(" · ");
       d.ergebnis = [
-        `${r.spiele.length} Spiele, ${r.teams.length} Teams, Spieltage auf der Seite: ${r.spieltage.length ? `${r.spieltage[0]}–${r.spieltage.at(-1)} (${r.spieltage.length})` : "—"}, aktueller Spieltag (letztes Ergebnis): ${r.aktuellerSpieltag ?? "—"}`,
-        tab.join(" · ") || "keine Tabelle erkannt",
+        `${r.spiele.length} Spiele am ${spieltag}. Spieltag, ${r.teams.length} Teams, ${r.tabelle.length} Tabellenzeilen`,
         ...r.spiele.slice(0, 5).map((s) => `${s.spieltag}. ST · ${s.datum ?? "?"} ${s.uhrzeit ?? ""} · ${s.home.name} ${s.homeScore ?? "-"}:${s.awayScore ?? "-"} ${s.away.name}${s.halftimeHomeScore !== null ? ` · HZ ${s.halftimeHomeScore}:${s.halftimeAwayScore}` : ""} · ${s.status ?? "?"}`),
-        ...[...r.tabellen.values()].slice(0, 1).flatMap((z) => z.slice(0, 3).map((x) => `${x.rang}. ${x.name} · ${x.spiele} Sp. ${x.siege}/${x.unentschieden}/${x.niederlagen} · ${x.torePlus}:${x.toreMinus} (${x.tordifferenz}) · ${x.punkteRoh}`)),
-        `Tabellenplätze: ${[...r.tabellen.values()].map((z) => z.map((x) => x.rang).join(",")).join(" | ") || "—"}`,
+        ...r.tabelle.slice(0, 3).map(x => `${x.rang}. ${x.name} · ${x.spiele} Sp. · ${x.punkteRoh}`),
         `Navigation: ${r.navigation.map((n) => n.spieltag).join(", ") || "keine Spieltag-Links"}`,
         ...r.warnungen.slice(0, 6).map((w) => `Warnung: ${w}`),
       ];

@@ -8,7 +8,7 @@ import { parseVereinsInfo } from "@/lib/nuliga/parsers/vereinsinfo";
 import { baueNuligaUrl } from "@/lib/nuliga/verbaende";
 import { saisonLabel } from "@/lib/saison";
 import { BUNDESLIGEN, type BundesLiga } from "@/lib/sources/match";
-import { parseNdrSeite } from "@/lib/sources/ndr/parser";
+import { parseNdrSpieltag } from "@/lib/sources/ndr/parser";
 import { spieltagPfad } from "@/lib/sources/ndr/urls";
 import type { HoleSeite } from "@/lib/sources/spieltag/types";
 
@@ -147,14 +147,13 @@ export async function pruefeNuliga(e: TestEingabe): Promise<QuellenPruefung[]> {
 export async function pruefeNdr(e: TestEingabe): Promise<QuellenPruefung[]> {
   const jetzt = e.jetzt ?? new Date();
   const saison = saisonLabel(jetzt);
-  const start = Number(saison.slice(0, 4));
   const ergebnis: QuellenPruefung[] = [];
   for (const liga of ["hbl1", "hbl2"] as BundesLiga[]) {
     ergebnis.push(
       await messe("ndr", liga, `${BUNDESLIGEN[liga].kurz}: Spieltag 1`, async () => {
-        const seite = parseNdrSeite(await e.holeNdr(spieltagPfad(liga, 1, start)), { liga, saison, jetzt });
-        if (seite.spiele.length === 0) return { ok: false, detail: `Keine Spiele lesbar (Seite leer oder Format geändert?)${seite.warnungen[0] ? `: ${seite.warnungen[0]}` : ""}` };
-        return { ok: true, detail: `${seite.spiele.length} Spiele, ${[...seite.tabellen.values()].reduce((n, t) => n + t.length, 0)} Tabellenzeilen` };
+        const seite = parseNdrSpieltag(await e.holeNdr(spieltagPfad(liga, 1)), { liga, saison, spieltag: 1, jetzt });
+        if (seite.warnungen.length) return { ok: false, detail: seite.warnungen[0] };
+        return { ok: true, detail: `${seite.spiele.length} Spiele, ${seite.tabelle.length} Tabellenzeilen` };
       })
     );
   }

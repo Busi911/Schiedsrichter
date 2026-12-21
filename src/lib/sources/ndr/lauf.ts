@@ -41,7 +41,7 @@ export async function synchronisiereNdrLiga(liga: BundesLiga, opt: { voll?: bool
       frist: opt.frist,
       voll: opt.voll,
       nurTabelle: !zugeordnet && opt.erzwingen,
-      profil: ndrSyncProfil(Number(saison.slice(0, 4))),
+      profil: ndrSyncProfil(),
     });
     return {
       liga,
