@@ -14,8 +14,8 @@ const JETZT = new Date("2026-10-05T12:00:00Z");
 
 describe("ndr: URLs", () => {
   it("baut die Adressen", () => {
-    expect(spieltagPfad("hbl1", 2, 2026)).toBe("/sport/ergebnisse/handballmaenner-182~_matchDay-2.html");
-    expect(spieltagPfad("hbl2", 5, 2026)).toBe("/sport/ergebnisse/Alle-Ergebnisse-2-Handball-Bundesliga-2026-2027%2Chandballmaenner-186.html");
+    expect(spieltagPfad("hbl1", 2)).toBe("/sport/ergebnisse/handballmaenner-182~_matchDay-2.html");
+    expect(spieltagPfad("hbl2", 5)).toBe("/sport/ergebnisse/handballmaenner-186~_matchDay-5.html");
   });
   it("liest Spieltag-Links aus dem HTML und bildet stabile Spielschlüssel", () => {
     expect(findeSpieltagLinks(["/x/handballmaenner-182~_matchDay-3.html", "/y.html", "/x/handballmaenner-182~_matchDay-1.html"]).map((l) => l.spieltag)).toEqual([1, 3]);
@@ -62,11 +62,9 @@ describe("ndr: 2. HBL (zentrale Saisonseite)", () => {
     expect(leipzig?.externalId).toBe("mannschafthandball404"); // stabile Team-ID aus dem Link
     expect(s.spiele.find((x) => x.away.name === "1. VfL Potsdam")?.away.externalId).toBe("mannschafthandball407");
   });
-  it("grenzt einen Spieltag ein; Spieltag ohne Abschnitt bleibt leer (Warnung statt Fehler)", () => {
+  it("grenzt einen Spieltag ein; fehlender Abschnitt ist kein Erfolg", () => {
     expect(parseNdrSpieltag(HBL2, { liga: "hbl2", saison: "2026/27", spieltag: 6, jetzt: JETZT }).spiele).toHaveLength(3);
-    const r = parseNdrSpieltag(HBL2, { liga: "hbl2", saison: "2026/27", spieltag: 20, jetzt: JETZT });
-    expect(r.spiele).toHaveLength(0);
-    expect(r.warnungen.join()).toMatch(/Spieltag 20/);
+    expect(() => parseNdrSpieltag(HBL2, { liga: "hbl2", saison: "2026/27", spieltag: 20, jetzt: JETZT })).toThrow(/Spieltag 20/);
   });
 });
 
@@ -92,7 +90,5 @@ describe("ndr: 1. HBL (Seite je Spieltag)", () => {
 });
 
 it("übernimmt keine Spiele eines falschen einzelnen Spieltags", () => {
-  const r = parseNdrSpieltag(HBL1, { liga: "hbl1", saison: "2026/27", spieltag: 3, jetzt: JETZT });
-  expect(r.spiele).toEqual([]);
-  expect(r.warnungen.join(" ")).toContain("statt 3");
+  expect(() => parseNdrSpieltag(HBL1, { liga: "hbl1", saison: "2026/27", spieltag: 3, jetzt: JETZT })).toThrow(/Spieltag 3 fehlt/);
 });

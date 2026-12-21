@@ -3,12 +3,9 @@ import { slugify } from "../spieltag/urls";
 
 export const NDR_BASIS = "https://www.ndr.de";
 
-// Spielplan, Ergebnisse und Tabelle der Männer-Bundesligen auf ndr.de (öffentliche, serverseitig gelieferte HTML-Seiten).
-//  1. HBL: je Spieltag eine Seite mit dem Bestandteil "_matchDay-<n>" (so erzeugt NDR seine Vor-/Zurück-Links selbst; `findeSpieltagLinks` liest sie aus dem HTML).
-//  2. HBL: eine zentrale Saisonseite mit allen Spieltagen untereinander ("1. Spieltag" … "34. Spieltag").
-export function spieltagPfad(liga: BundesLiga, spieltag: number, saisonStart: number): string {
-  if (liga === "hbl1") return `/sport/ergebnisse/handballmaenner-182~_matchDay-${spieltag}.html`;
-  return `/sport/ergebnisse/Alle-Ergebnisse-2-Handball-Bundesliga-${saisonStart}-${saisonStart + 1}%2Chandballmaenner-186.html`;
+// Die Saisonübersicht kann trotz HTTP 200 nur den aktuellen Spieltag zeigen.
+export function spieltagPfad(liga: BundesLiga, spieltag: number): string {
+  return `/sport/ergebnisse/handballmaenner-${liga === "hbl1" ? 182 : 186}~_matchDay-${spieltag}.html`;
 }
 
 export const vollUrl = (pfad: string) => `${NDR_BASIS}${pfad}`;
