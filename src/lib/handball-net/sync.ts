@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { bereinigeSpielplan } from "../spielplan-schutz";
 import { and, eq, gte, inArray, isNotNull, lte, notInArray, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
@@ -66,6 +67,7 @@ const alsObj = (x: unknown): Roh | null =>
 export async function holeAlleSeiten(holeJson: HoleJson, pfad: string): Promise<unknown[]> {
   const alle: unknown[] = [];
   let letzte = 1;
+  const gesehen = new Map<string, unknown>();
   for (let seite = 1; seite <= Math.min(letzte, MAX_SEITEN); seite++) {
     const antwort = alsObj(
       await holeJson(`${pfad}${pfad.includes("?") ? "&" : "?"}per_page=${SEITENGROESSE}&page=${seite}`)
@@ -73,10 +75,32 @@ export async function holeAlleSeiten(holeJson: HoleJson, pfad: string): Promise<
     if (!antwort || !Array.isArray(antwort.data)) {
       throw new Error("Unerwartetes Antwortformat (kein data-Array)");
     }
-    alle.push(...antwort.data);
-    const l = Number(alsObj(antwort.pagination)?.last_page);
-    if (Number.isInteger(l) && l > MAX_SEITEN) throw new Error("handball.net: Seitenlimit überschritten (Abruf unvollständig)");
-    if (Number.isInteger(l) && l > letzte) letzte = l;
+    const meta = alsObj(antwort.pagination);
+    const endseite = Number(meta?.last_page ?? 1);
+    if (antwort.success === false || !Number.isSafeInteger(endseite) || endseite < 1 ||
+        endseite > MAX_SEITEN || (seite > 1 && endseite !== letzte) ||
+        (meta?.current_page != null && Number(meta.current_page) !== seite) ||
+        (meta?.last_page == null && antwort.data.length >= SEITENGROESSE) ||
+        (endseite > 1 && !antwort.data.length)) {
+      throw new Error("handball.net: Seitenfolge unvollständig");
+    }
+    letzte = endseite;
+    const vorher = alle.length;
+    for (const datensatz of antwort.data) {
+      const id = alsObj(datensatz)?.id;
+      if (typeof id === "number" || (typeof id === "string" && id.trim())) {
+        const key = String(id);
+        if (gesehen.has(key)) {
+          if (!isDeepStrictEqual(gesehen.get(key), datensatz)) {
+            throw new Error("handball.net: widersprüchliche Datensätze");
+          }
+          continue;
+        }
+        gesehen.set(key, datensatz);
+      }
+      alle.push(datensatz);
+    }
+    if (seite > 1 && vorher === alle.length) throw new Error("handball.net: wiederholte Seite");
   }
   return alle;
 }

@@ -101,3 +101,11 @@ describe("parseGroupPage: Staffel ohne Tabelle", () => {
     expect(ermittleTeamtable({ rang: null, punkte: null, nummer: 1 }, zeilen, "Fremder Verein")).toBeNull();
   });
 });
+
+it("überspringt Titel und erkennt alternative Spielnummernköpfe", () => {
+  const html = tabelle(KOPF, [zeile("0017"), zeile("2147483648")])
+    .replace("<table>", '<table><tr><th colspan="8">Hinrunde</th></tr>')
+    .replace("Nr.", "Spiel-Nr.").replace("Zeit", "Uhrzeit");
+  expect(parseSpielTabellen(html).spiele.map(s => s.spielnummer)).toEqual([17, null]);
+  expect(parseSpielTabellen(html.replace("Ort", "Nr")).spiele).toEqual([]);
+});

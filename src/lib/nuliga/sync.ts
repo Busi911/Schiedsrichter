@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { bereinigeSpielplan } from "../spielplan-schutz";
 import { and, desc, eq, gte, inArray, isNotNull, lte, notInArray, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
@@ -892,13 +893,17 @@ export async function synchronisiereSpiele(
       if (mitNummer.length < daten.spiele.length) {
         lauf.warn(`${t.nuligaName}: ${daten.spiele.length - mitNummer.length} Spiele ohne Spielnummer ignoriert`);
       }
-      // Spielnummer ist je Gruppe eindeutig; taucht sie im Portrait doppelt auf,
-      // gilt der letzte Eintrag (statt am Schlüssel zu scheitern).
-      const eindeutig = new Map(mitNummer.map((s) => [s.spielnummer!, s]));
-      if (eindeutig.size < mitNummer.length) {
-        lauf.warn(`${t.nuligaName}: ${mitNummer.length - eindeutig.size} doppelte Spielnummern zusammengeführt`);
+      // Nur identische Duplikate zusammenführen. Eine widersprüchliche
+      // Nummer darf auch bei einem dritten Treffer nicht überschrieben werden.
+      const eindeutig = new Map(mitNummer.map(s => [s.spielnummer!, s]));
+      const konflikte = new Set<number>();
+      for (const s of mitNummer) {
+        if (!isDeepStrictEqual(s, eindeutig.get(s.spielnummer!))) konflikte.add(s.spielnummer!);
       }
-      const spiele = [...eindeutig.values()];
+      if (eindeutig.size < mitNummer.length) {
+        lauf.warn(`${t.nuligaName}: ${mitNummer.length - eindeutig.size} doppelte Spielnummern, ${konflikte.size} widersprüchliche Nummern übersprungen`);
+      }
+      const spiele = [...eindeutig.values()].filter(s => !konflikte.has(s.spielnummer!));
       if (spiele.length === 0) {
         // nichts löschen, wenn Seite leer wirkt — aber sichtbar machen
         lauf.warn(`${t.nuligaName} (Gruppe ${g.nuligaGroupId}): Spielplan enthält keine Spiele`);

@@ -58,7 +58,9 @@ export async function syncSchiedsrichterIcsFeed(
   // mittendrin fehl, sollen die bis dahin geschriebenen Termine wieder
   // verschwinden statt halb importiert stehen zu bleiben.
   try {
-    const events = await leseKalender(await holeKalender(normalisiereFeedUrl(feedUrl)));
+    const text = await holeKalender(normalisiereFeedUrl(feedUrl));
+    const events = await leseKalender(text);
+    const nurAbsagen = /^METHOD:CANCEL\s*$/im.test(text);
     ergebnis = await withTenant(vereinId, async (tx) => {
       let neu = 0;
       let aktualisiert = 0;
@@ -80,9 +82,13 @@ export async function syncSchiedsrichterIcsFeed(
       );
       const gesehenUids = new Set<string>();
 
+      // Absagen erfordern wie Fehlstellen eine Entscheidung. Eine einzelne
+      // CANCEL-Nachricht sagt nichts über alle anderen Termine aus.
       for (const key of Object.keys(events)) {
         const event = events[key];
-        if (!event || event.type !== "VEVENT" || !event.start) continue;
+        if (nurAbsagen || event.status === "CANCELLED") {
+          continue;
+        }
 
         const uid = event.uid ?? key;
         gesehenUids.add(uid);
@@ -99,6 +105,9 @@ export async function syncSchiedsrichterIcsFeed(
           // Festgeschriebene (abgeschlossene) Saisons bleiben unangetastet,
           // selbst wenn der Feed für dieses Datum abweichende Werte liefert.
           if (istSaisonAbgeschlossen(bestehend.start)) continue;
+          if (+bestehend.start === +werte.start &&
+              bestehend.ende?.getTime() === werte.ende?.getTime() &&
+              bestehend.ort === werte.ort && bestehend.beschreibung === werte.beschreibung) continue;
           await tx
             .update(termine)
             .set(werte)
@@ -117,7 +126,8 @@ export async function syncSchiedsrichterIcsFeed(
         }
       }
 
-      const offen = vorhandene.filter(t => t.icsUid && !istSaisonAbgeschlossen(t.start));
+      const offen = vorhandene.filter(t => t.icsUid && !istSaisonAbgeschlossen(t.start) &&
+        (!nurAbsagen || Object.hasOwn(events, t.icsUid)));
       await pruefeBestand(tx, vereinId, offen.map(t => t.id),
         offen.filter(t => !gesehenUids.has(t.icsUid!)).map(t => t.id), "Kalender");
 

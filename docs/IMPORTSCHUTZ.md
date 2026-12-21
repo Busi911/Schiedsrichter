@@ -34,3 +34,13 @@ npm run build
 ```
 
 Für den lokalen Next.js-Build mit gewöhnlichem PostgreSQL den Treiberpatch aus scripts/produkttour in einer Testkopie verwenden. Den Treiberpatch nicht deployen. Für den Mobiltest gegen einen frischen lokalen Demo-Server auf Port 3112 dient `node scripts/produkttour/audit.mjs`. Der Test belegt den letzten Demoplatz. Für den Papierkorb separat eine Fehlstelle anlegen, entfernen, nach Neuladen wiederherstellen und anschließend die Einteilungen kontrollieren.
+
+## Hinweise zur Verarbeitung einzelner Quellen (Paket 2)
+
+* nuLiga erkennt Titel vor dem eigentlichen Tabellenkopf und alternative Nummernspalten. Eine Nummer mit widersprüchlichen Spielangaben bleibt beim Abgleich des Team-Portraits unberücksichtigt. Das betrifft auch nachträglich aktualisierte Zeilen, solange beide Varianten in derselben Antwort stehen.
+* handball.net prüft die Seitennummer, wenn sie geliefert wird. Die letzte Seite muss innerhalb eines Abrufs stabil bleiben. Identische Einträge mit gleicher ID zählen einmal. Widersprüche oder vollständig wiederholte Folgeseiten stoppen den betroffenen Abruf. Ohne Seitenangaben lässt sich bei kurzen Listen die Vollständigkeit nicht beweisen.
+* NDR übernimmt Spiele nur für die angeforderte Runde. Für Nachholspiele werden die einzelnen Spieltage in den vorhandenen Abrufmetadaten gespeichert. Frühere Metadaten nutzen bis zum nächsten Abruf weiterhin den gesamten Zeitraum.
+* Der Hallenimport lädt je Aufruf höchstens zwei Monatsseiten gleichzeitig und fragt dieselbe Hallen-ID je Monat einmal ab. Es gibt keinen vereinsübergreifenden Cache.
+* Beim persönlichen ICS-Import entscheidet innerhalb einer Antwort je UID die höhere SEQUENCE, bei Gleichstand der spätere LAST-MODIFIED-Wert. Mehrdeutige Versionen und Serienausnahmen stoppen den Import. Versionsdaten werden nicht dauerhaft gespeichert. Eine später ausgelieferte veraltete Kalenderdatei kann daher weiterhin eine Verschiebung rückgängig machen. Absagen erscheinen für vorhandene offene Termine in der bisherigen Prüfung. Bei METHOD:CANCEL werden nur die ausdrücklich genannten UIDs geprüft. Unveränderte Einträge zählen nicht mehr als Aktualisierung.
+
+Die Änderungen benötigen keine neue Datenbankmigration.

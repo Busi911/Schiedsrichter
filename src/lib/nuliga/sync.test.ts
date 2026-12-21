@@ -353,13 +353,15 @@ describe.skipIf(!ADMIN_URL)("nuLiga-Sync: robuster Spiele-Import (Postgres)", ()
     await pool.end();
   });
 
-  it("fasst doppelte Spielnummern zusammen und scheitert nicht am eindeutigen Schlüssel", async () => {
+  it("überspringt widersprüchliche Spielnummern und übernimmt eindeutige Spiele", async () => {
     const { id } = await legeLigaVereinAn(db, { vereinId, nuligaClubId: "69723", name: "TSF Heuchelheim" });
     await synchronisiereStruktur(id, { db, holeHtml });
     const r = await synchronisiereSpiele(id, { db, holeHtml });
     expect(r.meldungen.some((m) => m.includes("doppelte Spielnummern"))).toBe(true);
     expect(r.meldungen.some((m) => m.includes("Failed query"))).toBe(false);
-    expect((await db.query.ligaSpiele.findMany()).length).toBe(3);
+    const spiele = await db.query.ligaSpiele.findMany();
+    expect(spiele).toHaveLength(2);
+    expect(spiele.some(s => s.spielnummer === 20)).toBe(false);
   });
 
   it("aktualisiert ein zwischenzeitlich angelegtes Spiel statt zu scheitern (Upsert)", async () => {
