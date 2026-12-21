@@ -189,6 +189,17 @@ export function parseNdrSeite(html: string, k: { liga: BundesLiga; saison: strin
   const ctx: { spiel: number | null; tabelle: number | null | undefined; datum: string | null } = { spiel: null, tabelle: undefined, datum: null };
   let nichtLesbar = 0;
 
+  // Bei Spielberichten verweisen beide Namen auf denselben Artikel.
+  // Nur eindeutige Langnamen aus Tabellenzeilen liefern eine sichere Team-ID.
+  const nachName = new Map<string, TeamBlock | null>();
+  for (const zeile of alleMit(wurzel, "tr")) {
+    if (!TAB_ZEILE.test(tabellenText(zeile))) continue;
+    for (const team of teamBloecke(zeile)) {
+      const alt = nachName.get(team.name);
+      nachName.set(team.name, alt === undefined || alt?.id === team.id ? team : null);
+    }
+  }
+
   const besuche = (n: Knoten): boolean => {
     // Auswahlmenüs ("1. Spieltag" … als <option>) sind keine Überschriften.
     if (["script", "style", "head", "title", "noscript", "select", "option"].includes(n.tag)) return false;
@@ -218,13 +229,14 @@ export function parseNdrSeite(html: string, k: { liga: BundesLiga; saison: strin
       const gruppe = ctx.tabelle ?? null;
       const liste = tabellen.get(gruppe) ?? [];
       const rang = Number(m[1]);
-      if (!liste.some((z) => z.rang === rang)) {
-        const bloecke = teamBloecke(n);
-        const name = bloecke[0]?.name ?? m[2].trim();
+      const bloecke = teamBloecke(n);
+      const name = bloecke[0]?.name ?? m[2].trim();
+      const id = bloecke[0]?.id ?? teamId(name);
+      if (!liste.some((z) => z.teamId === id)) {
         const diff = (m[7] ?? m[12]).replace(/[−–]/g, "-").replace(/\s/g, "");
         const logo = logoAusKnoten(n);
         liste.push({
-          teamId: bloecke[0]?.id ?? teamId(name),
+          teamId: id,
           name,
           logoUrl: bloecke[0]?.logoUrl ?? logo.url,
           rang,
@@ -246,7 +258,23 @@ export function parseNdrSeite(html: string, k: { liga: BundesLiga; saison: strin
 
     // Spielzeile (nur innerhalb eines Abschnitts "N. Spieltag"): zuerst über die Teamblöcke der echten Seite, sonst über den sichtbaren Text.
     if (ctx.spiel !== null) {
-      const bloecke = teamBloecke(n);
+      let bloecke = teamBloecke(n);
+      if (n.tag === "tr" && hatKlasse(n, "sport-match") && bloecke.length < 2 && mitKlasse(n, "teamwrapper").length) {
+        const seiten = mitKlasse(n, "teamwrapper").map(wrapper => {
+          const direkt = teamBloecke(wrapper);
+          if (direkt.length) return direkt.length === 1 ? direkt[0] : null;
+          const links = alleMit(wrapper, "a").filter(a => (attr(a, "href") ?? "").startsWith("/sport/handball/"));
+          const lang = links.length === 1 ? mitKlasse(links[0], "nb-xs") : [];
+          return lang.length === 1 ? nachName.get(sauber(textInhalt(lang[0]))) : null;
+        });
+        const [heim, gast] = seiten;
+        if (seiten.length !== 2 || !heim || !gast || heim.id === gast.id) {
+          warnungen.push("Spielbericht ohne eindeutige Teamzuordnung");
+          nichtLesbar++;
+          return true;
+        }
+        bloecke = [heim, gast];
+      }
       const datumKn = mitKlasse(n, "date")[0];
       const zeitKn = mitKlasse(n, "time")[0];
       const final = mitKlasse(n, "finalresult")[0];
