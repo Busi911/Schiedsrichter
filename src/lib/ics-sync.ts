@@ -1,5 +1,6 @@
 import "server-only";
-import { async as icalAsync } from "node-ical";
+import { holeKalender, leseKalender } from "./ics-abruf";
+import { pruefeBestand } from "./termin-schutz";
 import { and, eq } from "drizzle-orm";
 import { withTenant } from "@/db";
 import { icsSyncLog, schiedsrichterProfile, termine } from "@/db/schema";
@@ -57,15 +58,19 @@ export async function syncSchiedsrichterIcsFeed(
   // mittendrin fehl, sollen die bis dahin geschriebenen Termine wieder
   // verschwinden statt halb importiert stehen zu bleiben.
   try {
+    const events = await leseKalender(await holeKalender(normalisiereFeedUrl(feedUrl)));
     ergebnis = await withTenant(vereinId, async (tx) => {
       let neu = 0;
       let aktualisiert = 0;
-      let entfernt = 0;
+      const entfernt = 0;
 
-      const events = await icalAsync.fromURL(normalisiereFeedUrl(feedUrl));
+      const aktuell = await tx.select({ url: schiedsrichterProfile.icsFeedUrl }).from(schiedsrichterProfile)
+        .where(eq(schiedsrichterProfile.userId, userId)).for("update");
+      if (aktuell[0]?.url !== feedUrl) throw new Error("Kalender geändert.");
 
       const vorhandene = await tx.query.termine.findMany({
         where: and(
+          eq(termine.quelle, "ics_feed"),
           eq(termine.icsSchiedsrichterId, userId),
           eq(termine.vereinId, vereinId)
         ),
@@ -112,29 +117,14 @@ export async function syncSchiedsrichterIcsFeed(
         }
       }
 
-      // Termine, die nicht mehr im Feed enthalten sind (z.B. Absagen), entfernen —
-      // ABER nur innerhalb der laufenden, noch nicht festgeschriebenen
-      // Saison. Viele Verbands-Feeds (nuLiga u.a.) zeigen ohnehin nur die
-      // laufende Saison; mit Saisonwechsel verschwinden dort einfach alte
-      // Spiele aus dem Feed, ohne dass real etwas abgesagt wurde. Ohne diese
-      // Festschreibung würde jeder Saisonwechsel (oder eine geänderte
-      // Feed-URL) die komplette Vergangenheit löschen — das wäre kein
-      // "Verlauf" mehr.
-      for (const t of vorhandene) {
-        if (
-          t.icsUid &&
-          !gesehenUids.has(t.icsUid) &&
-          !istSaisonAbgeschlossen(t.start)
-        ) {
-          await tx.delete(termine).where(eq(termine.id, t.id));
-          entfernt++;
-        }
-      }
+      const offen = vorhandene.filter(t => t.icsUid && !istSaisonAbgeschlossen(t.start));
+      await pruefeBestand(tx, vereinId, offen.map(t => t.id),
+        offen.filter(t => !gesehenUids.has(t.icsUid!)).map(t => t.id), "Kalender");
 
       return { neu, aktualisiert, entfernt };
     });
-  } catch (err) {
-    fehlermeldung = err instanceof Error ? err.message : String(err);
+  } catch {
+    fehlermeldung = "Kalender konnte nicht vollständig abgerufen oder verarbeitet werden. Termine bleiben erhalten.";
   }
 
   const status = fehlermeldung ? "fehler" : "erfolgreich";

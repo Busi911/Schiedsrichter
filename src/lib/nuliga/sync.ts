@@ -1,3 +1,4 @@
+import { bereinigeSpielplan } from "../spielplan-schutz";
 import { and, desc, eq, gte, inArray, isNotNull, lte, notInArray, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "@/db/schema";
@@ -948,16 +949,13 @@ export async function synchronisiereSpiele(
         }
       }
 
-      // Zukünftige Spiele dieser Mannschaft, die nuLiga nicht mehr führt
-      // (z.B. Spielplan neu erstellt), entfernen — vergangene bleiben.
-      await db.delete(ligaSpiele).where(
-        and(
-          eq(ligaSpiele.gruppeId, g.id),
-          gte(ligaSpiele.datum, heute),
-          notInArray(ligaSpiele.spielnummer, nummern),
-          sql`(${ligaSpiele.heimTeamtableId} = ${t.nuligaTeamtableId} or ${ligaSpiele.gastTeamtableId} = ${t.nuligaTeamtableId})`
-        )
-      );
+      await bereinigeSpielplan(db, and(
+        eq(ligaSpiele.gruppeId, g.id), eq(ligaSpiele.quelle, "nuliga"),
+        gte(ligaSpiele.datum, heute),
+        sql`(${ligaSpiele.heimTeamtableId} = ${t.nuligaTeamtableId} or ${ligaSpiele.gastTeamtableId} = ${t.nuligaTeamtableId})`
+      ), notInArray(ligaSpiele.spielnummer, nummern),
+      !warnungen.length && d.kandidaten === spiele.length && mitNummer.length === spiele.length,
+      meldung => lauf.warn(meldung));
       await db
         .update(ligaTeilnahmen)
         .set({ spieleSynchronisiertAm: new Date() })

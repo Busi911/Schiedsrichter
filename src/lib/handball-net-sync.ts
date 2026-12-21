@@ -1,3 +1,4 @@
+import { tagKey } from "./kalender";
 import "server-only";
 import { holeSyncBerechtigteVereinIds } from "@/lib/sync-berechtigung";
 import { eq, isNotNull } from "drizzle-orm";
@@ -9,16 +10,16 @@ import {
   type RundenspielEreignis,
 } from "./rundenspiel-import";
 import {
-  entferneVerwaisteRundenspiele,
+  pruefeFehlendeRundenspiele,
   importiereRundenspielEreignisse,
-  type EntfernteZuordnungBeiVerlegung,
+  type EinteilungBeiVerlegung,
   type RundenspielAenderung,
 } from "./rundenspiel-sync";
 import { holeHandballNetJson, type HandballNetDiagnose } from "./handball-net-scraper";
 import {
   sendeRundenspielAenderungenBenachrichtigung,
   sendeVerlegungAnSchiedsrichterUndTrainerBenachrichtigungen,
-  sendeZuordnungEntferntWegenVerlegungBenachrichtigungen,
+  sendeEinteilungsHinweiseBeiVerlegung,
 } from "./rundenspiel-benachrichtigung";
 import { sendeDuplikatBenachrichtigungen } from "./duplikat-benachrichtigung";
 import { ordneHandballNetBesetzungZu } from "./handball-net-zuordnung";
@@ -45,7 +46,7 @@ export type HandballNetSyncErgebnis = {
   aktualisiert: number;
   entfernt: number;
   aenderungen: RundenspielAenderung[];
-  entfernteZuordnungen: EntfernteZuordnungBeiVerlegung[];
+  betroffeneEinteilungen: EinteilungBeiVerlegung[];
   parseFehler: { index: number; grund: string }[];
   abrufFehler: { teamId: string; grund: string }[];
   diagnose: HandballNetDiagnose[];
@@ -61,7 +62,7 @@ export async function synchronisiereHandballNetMannschaften(
       aktualisiert: 0,
       entfernt: 0,
       aenderungen: [],
-      entfernteZuordnungen: [],
+      betroffeneEinteilungen: [],
       parseFehler: [],
       abrufFehler: [],
       diagnose: [],
@@ -88,14 +89,18 @@ export async function synchronisiereHandballNetMannschaften(
     return bekannt ?? findeMannschaft(ereignis, mannschaftsListe);
   };
 
-  const { neu, aktualisiert, aenderungen, terminIds, entfernteZuordnungen } =
+  const { neu, aktualisiert, aenderungen, terminIds, betroffeneEinteilungen } =
     await importiereRundenspielEreignisse(vereinId, ereignisse, mannschaftIdErmitteln);
-  const entfernt = await entferneVerwaisteRundenspiele(
+  const entfernt = await pruefeFehlendeRundenspiele(
     vereinId,
     // Nur vollständig und erfolgreich geladene Teams dürfen Löschungen auslösen.
     // Bei nachgelagerten Parsefehlern ist die Vollständigkeit nicht belegbar.
     parseFehler.length === 0 ? diagnose.map((d) => d.teamId).filter((id) => !abrufFehler.some((f) => f.teamId === id)) : [],
-    new Set(ereignisse.map((e) => e.uid))
+    new Set(ereignisse.map((e) => e.uid)), new Date(),
+    (id, start) => {
+      const tag = tagKey(start);
+      return diagnose.some(d => d.teamId === id && d.spieleGefunden > 0 && d.von <= tag && tag <= d.bis);
+    }
   );
 
   // Best effort, analog zu den Benachrichtigungen unten: ein Fehler beim
@@ -112,7 +117,7 @@ export async function synchronisiereHandballNetMannschaften(
     aktualisiert,
     entfernt,
     aenderungen,
-    entfernteZuordnungen,
+    betroffeneEinteilungen,
     parseFehler,
     abrufFehler,
     diagnose,
@@ -154,14 +159,14 @@ export async function synchronisiereAlleAktivenHandballNetMannschaften() {
         });
         if (verein) {
           await sendeRundenspielAenderungenBenachrichtigung(verein, ergebnis.aenderungen);
-          await sendeZuordnungEntferntWegenVerlegungBenachrichtigungen(
+          await sendeEinteilungsHinweiseBeiVerlegung(
             verein,
-            ergebnis.entfernteZuordnungen
+            ergebnis.betroffeneEinteilungen
           );
           await sendeVerlegungAnSchiedsrichterUndTrainerBenachrichtigungen(
             verein,
             ergebnis.aenderungen,
-            ergebnis.entfernteZuordnungen
+            ergebnis.betroffeneEinteilungen
           );
         }
       } catch {

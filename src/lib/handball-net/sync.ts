@@ -1,3 +1,4 @@
+import { bereinigeSpielplan } from "../spielplan-schutz";
 import { and, eq, gte, inArray, isNotNull, lte, notInArray, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
@@ -572,7 +573,8 @@ async function verarbeitePhase(k: PhaseKontext): Promise<string | null> {
   const spielPfad =
     `/api/new/matches?team_id=${encodeURIComponent(team.id)}&phase_id=${encodeURIComponent(phase.id)}` +
     `&date_from=${von}&date_to=${bis}`;
-  const spiele = parseSpiele(await holeAlleSeiten(hole, spielPfad)).filter(
+  const rohspiele = await holeAlleSeiten(hole, spielPfad);
+  const spiele = parseSpiele(rohspiele).filter(
     (s) => s.heim.id === team.id || s.gast.id === team.id
   );
 
@@ -718,16 +720,11 @@ async function verarbeitePhase(k: PhaseKontext): Promise<string | null> {
       });
   }
 
-  // Zukünftige Spiele des Teams, die handball.net nicht mehr führt, entfernen.
-  await db.delete(ligaSpiele).where(
-    and(
-      eq(ligaSpiele.gruppeId, gruppe.id),
-      eq(ligaSpiele.quelle, QUELLE),
-      gte(ligaSpiele.datum, tagKey(jetzt)),
-      notInArray(ligaSpiele.spielcode, codes),
-      sql`(${ligaSpiele.heimTeamtableId} = ${team.id} or ${ligaSpiele.gastTeamtableId} = ${team.id})`
-    )
-  );
+  await bereinigeSpielplan(db, and(
+    eq(ligaSpiele.gruppeId, gruppe.id), eq(ligaSpiele.quelle, QUELLE),
+    gte(ligaSpiele.datum, tagKey(jetzt)), gte(ligaSpiele.datum, von), lte(ligaSpiele.datum, bis),
+    sql`(${ligaSpiele.heimTeamtableId} = ${team.id} or ${ligaSpiele.gastTeamtableId} = ${team.id})`
+  ), notInArray(ligaSpiele.spielcode, codes), rohspiele.length === new Set(codes).size, warn);
   await db.update(ligaTeilnahmen).set({ spieleSynchronisiertAm: jetzt }).where(eq(ligaTeilnahmen.id, teilnahmeId));
   return teilnahmeId;
 }

@@ -122,17 +122,17 @@ describe.skipIf(!ADMIN_URL)("Verlegungen und Ergebnisse aus den öffentlichen Da
     expect(mailSpy).not.toHaveBeenCalled();
   });
 
-  it("neue Zeit: Termin wird verlegt, Dienste außer Schiedsrichter entfallen, Person wird benachrichtigt", async () => {
+  it("neue Zeit: Termin wird verlegt, Dienste bleiben erhalten, Person wird benachrichtigt", async () => {
     const { uebernehmeAenderungen } = await import("./liga-aenderungen");
     const neu = new Date(startOriginal.getTime() + 2 * 3600_000);
     await testDb.update(schema.ligaSpiele).set({ beginn: neu, halleName: "Neue Halle", status: "verlegt" }).where(eq(schema.ligaSpiele.id, spiel.id));
     const r = await uebernehmeAenderungen(vereinId, "test", JETZT);
-    expect(r).toMatchObject({ verlegt: 1, entfernteZuordnungen: 1 });
+    expect(r).toMatchObject({ verlegt: 1, betroffeneEinteilungen: 1 });
     const t = await termin();
     expect(t.start.getTime()).toBe(neu.getTime());
     expect(t.ort).toBe("Neue Halle");
     expect(t.nuligaSchiedsrichterKuerzel).toBe("Mue."); // Ansetzung unberührt
-    expect(await dienste()).toEqual(["schiedsrichter"]);
+    expect(await dienste()).toHaveLength(3);
     // genau eine Mail: an die betroffene Person (Admin-Opt-in ist aus)
     expect(mailSpy).toHaveBeenCalledTimes(1);
     expect(mailSpy.mock.calls[0][0]).toBe(personEmail);

@@ -10,7 +10,7 @@ import type { RundenspielEreignis } from "@/lib/rundenspiel-import";
 import {
   sendeRundenspielAenderungenBenachrichtigung,
   sendeVerlegungAnSchiedsrichterUndTrainerBenachrichtigungen,
-  sendeZuordnungEntferntWegenVerlegungBenachrichtigungen,
+  sendeEinteilungsHinweiseBeiVerlegung,
 } from "@/lib/rundenspiel-benachrichtigung";
 import { schreibeProtokoll } from "@/lib/treuhand";
 
@@ -18,7 +18,7 @@ export type AenderungsErgebnis = {
   geprueft: number;
   verlegt: number;
   ergebnisse: number;
-  entfernteZuordnungen: number;
+  betroffeneEinteilungen: number;
 };
 
 const MINUTE_MS = 60_000;
@@ -26,7 +26,7 @@ const MINUTE_MS = 60_000;
 // Übernimmt Verlegungen (Zeit; die Halle nur ZUSAMMEN mit einer Zeitänderung) und Ergebnisse aus den
 // öffentlichen Liga-Daten in die mit dem Spiel VERKNÜPFTEN Termine eines Vereins. Ruft dafür den
 // vorhandenen Import auf (rundenspiel-sync.ts, quelle "liga"): es gelten also dieselben Regeln wie
-// beim Hallenplan-Import — bei einer Verlegung entfallen die Dienste außer Schiedsrichter, die
+// beim Hallenplan-Import — bei einer Verlegung bleiben die Dienste erhalten, die
 // betroffenen Personen werden benachrichtigt, der Vereinsadmin nach seinem Opt-in. Es ändert sich
 // nur, was sich öffentlich tatsächlich geändert hat; unveränderte Termine, Ansetzung und Dienste
 // bleiben unberührt. Eine reine Hallenabweichung ohne neue Zeit wird NICHT übernommen (kann nur ein
@@ -36,7 +36,7 @@ export async function uebernehmeAenderungen(
   akteur: string,
   jetzt = new Date()
 ): Promise<AenderungsErgebnis> {
-  const leer: AenderungsErgebnis = { geprueft: 0, verlegt: 0, ergebnisse: 0, entfernteZuordnungen: 0 };
+  const leer: AenderungsErgebnis = { geprueft: 0, verlegt: 0, ergebnisse: 0, betroffeneEinteilungen: 0 };
   const verein = await adminDb.query.vereine.findFirst({ where: eq(vereine.id, vereinId) });
   if (!verein) return leer;
 
@@ -128,12 +128,12 @@ export async function uebernehmeAenderungen(
     console.error("Änderungs-Mail an den Admin konnte nicht gesendet werden:", err);
   }
   try {
-    await sendeZuordnungEntferntWegenVerlegungBenachrichtigungen(verein, r.entfernteZuordnungen);
+    await sendeEinteilungsHinweiseBeiVerlegung(verein, r.betroffeneEinteilungen);
   } catch (err) {
     console.error("Verlegungs-Mail konnte nicht gesendet werden:", err);
   }
   try {
-    await sendeVerlegungAnSchiedsrichterUndTrainerBenachrichtigungen(verein, r.aenderungen, r.entfernteZuordnungen);
+    await sendeVerlegungAnSchiedsrichterUndTrainerBenachrichtigungen(verein, r.aenderungen, r.betroffeneEinteilungen);
   } catch (err) {
     console.error("Verlegungs-Info-Mail (Schiedsrichter/Trainer) konnte nicht gesendet werden:", err);
   }
@@ -142,7 +142,7 @@ export async function uebernehmeAenderungen(
     vereinId,
     "liga_aenderungen",
     akteur,
-    `${verlegt} verlegt, ${ergebnisse} Ergebnisse, ${r.entfernteZuordnungen.length} Zuordnungen mit Login bei Verlegung entfernt`
+    `${verlegt} verlegt, ${ergebnisse} Ergebnisse, ${r.betroffeneEinteilungen.length} Einteilungen mit Login bei Verlegung beibehalten`
   );
-  return { geprueft: zeilen.length, verlegt, ergebnisse, entfernteZuordnungen: r.entfernteZuordnungen.length };
+  return { geprueft: zeilen.length, verlegt, ergebnisse, betroffeneEinteilungen: r.betroffeneEinteilungen.length };
 }

@@ -20,8 +20,8 @@ export type AuswaertsTermin = {
 };
 
 export type AuswaertsEntscheidung = {
-  // "verlegen": neue Zeit (Einteilungen eigener Dienste entfallen, Betroffene werden informiert, wie bei Heimspielen).
-  // "absagen": Spiel abgesagt oder aus den Liga-Daten verschwunden -> Termin entfällt (Betroffene werden informiert).
+  // "verlegen": neue Zeit (Einteilungen bleiben erhalten, Betroffene werden informiert, wie bei Heimspielen).
+  // "absagen": Spiel ausdrücklich abgesagt -> Termin entfällt (Betroffene werden informiert).
   // "ort": nur die Halle hat sich geändert (für Fahrer wichtig, Einteilungen bleiben).
   aktion: "keine" | "verlegen" | "absagen" | "ort";
   start?: Date;
@@ -43,7 +43,8 @@ export function entscheideAuswaerts(termin: AuswaertsTermin, spiel: AuswaertsSpi
       : undefined;
   // Begonnene oder vergangene Termine werden nicht mehr verlegt oder abgesagt (wie bei Heimspielen), nur das Ergebnis kommt dazu.
   if (termin.start.getTime() < jetzt.getTime()) return { aktion: "keine", ergebnis };
-  if (!spiel || spiel.status === "abgesagt") return { aktion: "absagen" };
+  if (!spiel) return { aktion: "keine" };
+  if (spiel.status === "abgesagt") return { aktion: "absagen" };
   if (
     spiel.start &&
     !Number.isNaN(spiel.start.getTime()) &&

@@ -1,3 +1,4 @@
+import { bereinigeSpielplan } from "../../spielplan-schutz";
 import { and, eq, gte, inArray, like, notInArray, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
@@ -410,15 +411,11 @@ export async function synchronisiereSpieltage(opt: SpieltagSyncOptionen): Promis
   // und ein ausgefallener Abruf lassen die vorhandenen Daten unberührt).
   const gelesenRunden = [...geholt.keys()];
   const alleCodes = gueltig.map((s) => s.externalMatchId);
-  await db.delete(ligaSpiele).where(
-    and(
-      eq(ligaSpiele.gruppeId, gruppeId),
-      eq(ligaSpiele.quelle, pf.quelle),
-      inArray(ligaSpiele.spieltag, gelesenRunden),
-      gte(ligaSpiele.datum, tagKey(jetzt)),
-      notInArray(ligaSpiele.spielcode, alleCodes),
-      or(inArray(ligaSpiele.heimTeamtableId, [...meine]), inArray(ligaSpiele.gastTeamtableId, [...meine]))
-    )
-  );
+  await bereinigeSpielplan(db, and(
+    eq(ligaSpiele.gruppeId, gruppeId), eq(ligaSpiele.quelle, pf.quelle),
+    inArray(ligaSpiele.spieltag, gelesenRunden), gte(ligaSpiele.datum, tagKey(jetzt)),
+    or(inArray(ligaSpiele.heimTeamtableId, [...meine]), inArray(ligaSpiele.gastTeamtableId, [...meine]))
+  ), notInArray(ligaSpiele.spielcode, alleCodes),
+  !problem && !unvollstaendig && alleSpiele.length === new Set(alleCodes).size, warn);
   return status();
 }

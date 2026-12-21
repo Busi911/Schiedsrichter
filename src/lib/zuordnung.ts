@@ -118,14 +118,8 @@ export function abmeldungEntschiedenInhalt(
   };
 }
 
-// Eigene Variante von zuordnungEntferntInhalt oben, speziell für eine
-// Terminverlegung beim nuLiga-/handball.net-Sync (siehe
-// importiereRundenspielEreignisse in rundenspiel-sync.ts): wer sich für den
-// ALTEN Zeitpunkt eingetragen hatte, kann zum neuen ggf. nicht mehr — die
-// Zuordnung wird deshalb entfernt statt stillschweigend mitgenommen. Nennt
-// zusätzlich den neuen Termin (statt nur "entfernt" zu melden) und einen
-// Hinweis zum erneuten Eintragen, falls die Person zum neuen Termin kann.
-export function zuordnungEntferntWegenVerlegungInhalt(
+// Verlegungen ändern den Termin. Bestehende Einteilungen bleiben aktiv.
+export function einteilungBeiVerlegungInhalt(
   rolle: string,
   neuerTermin: { start: Date; ort: string | null; beschreibung: string | null }
 ) {
@@ -134,17 +128,15 @@ export function zuordnungEntferntWegenVerlegungInhalt(
   if (neuerTermin.ort) zeilen.push(`Ort: ${neuerTermin.ort}`);
   if (neuerTermin.beschreibung) zeilen.push(neuerTermin.beschreibung);
   return {
-    ueberschrift: `Der Termin wurde verlegt — deine Zuordnung als ${ZUORDNUNGS_ROLLE_LABEL[rolle] ?? rolle} wurde daher entfernt.`,
+    ueberschrift: `Der Termin wurde verlegt — du bleibst als ${ZUORDNUNGS_ROLLE_LABEL[rolle] ?? rolle} eingeteilt.`,
     zeilen,
-    kleingedrucktes: "Kannst du zum neuen Termin? Dann gerne erneut eintragen.",
+    kleingedrucktes: "Bitte prüfe den neuen Termin und melde dich bei Bedarf ab.",
   };
 }
 
 // Für manuell angelegte Termine (Freundschaftsspiele/Turniere), deren Zeit
 // oder Ort der Admin nachträglich ändert (siehe aktualisiereTerminFelder in
-// admin/(dashboard)/actions.ts). Anders als beim Sync-Fall oben
-// (zuordnungEntferntWegenVerlegungInhalt) bleibt die Zuordnung hier
-// bestehen — die Person wird nur informiert und kann sich bei Bedarf selbst
+// admin/(dashboard)/actions.ts). Betroffene können sich bei Bedarf
 // über /profil abmelden. `rollen` sind alle Rollen dieser Person am Termin
 // (eine Mail pro Person statt pro Zuordnung).
 export function terminVerlegtInhalt(

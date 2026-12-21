@@ -25,9 +25,9 @@ describe("entscheideAuswaerts", () => {
     expect(entscheideAuswaerts(termin, { ...spiel, halleName: null }, jetzt).aktion).toBe("keine");
   });
 
-  it("abgesagt oder verschwunden: absagen", () => {
+  it("nur ausdrücklich abgesagte Spiele absagen", () => {
     expect(entscheideAuswaerts(termin, { ...spiel, status: "abgesagt" }, jetzt).aktion).toBe("absagen");
-    expect(entscheideAuswaerts(termin, null, jetzt).aktion).toBe("absagen");
+    expect(entscheideAuswaerts(termin, null, jetzt).aktion).toBe("keine");
   });
 
   it("vergangener Termin: nie verlegen oder absagen, Ergebnis aber übernehmen", () => {

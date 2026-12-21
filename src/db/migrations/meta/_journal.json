@@ -897,6 +897,13 @@
       "when": 1796593075499,
       "tag": "0127_zusatzquelle_mannschaften",
       "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1797800000000,
+      "tag": "0128_termin_schutz",
+      "breakpoints": true
     }
   ]
 }

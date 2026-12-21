@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   mehrfachZuordnungsMailInhalt,
   zuordnungEntferntInhalt,
-  zuordnungEntferntWegenVerlegungInhalt,
+  einteilungBeiVerlegungInhalt,
   zuordnungFehlgeschlagenInhalt,
   terminVerlegtInhalt,
   zuordnungsMailInhalt,
@@ -40,7 +40,7 @@ describe("zuordnungsMailInhalt", () => {
 });
 
 describe("zuordnungEntferntInhalt", () => {
-  it("nennt die entfernte Rolle in der Überschrift", () => {
+  it("nennt die beibehaltene Rolle in der Überschrift", () => {
     const inhalt = zuordnungEntferntInhalt("zeitnehmer", {
       start: new Date("2026-09-01T18:00:00+02:00"),
       ort: "Halle 1",
@@ -61,9 +61,9 @@ describe("zuordnungEntferntInhalt", () => {
   });
 });
 
-describe("zuordnungEntferntWegenVerlegungInhalt", () => {
-  it("nennt die entfernte Rolle und den Grund (Verlegung) in der Überschrift", () => {
-    const inhalt = zuordnungEntferntWegenVerlegungInhalt("zeitnehmer", {
+describe("einteilungBeiVerlegungInhalt", () => {
+  it("nennt die beibehaltene Rolle und den Grund (Verlegung) in der Überschrift", () => {
+    const inhalt = einteilungBeiVerlegungInhalt("zeitnehmer", {
       start: new Date("2026-09-05T18:00:00+02:00"),
       ort: "Halle 2",
       beschreibung: null,
@@ -73,7 +73,7 @@ describe("zuordnungEntferntWegenVerlegungInhalt", () => {
   });
 
   it("zeigt den NEUEN Termin (Zeitpunkt/Ort/Beschreibung)", () => {
-    const inhalt = zuordnungEntferntWegenVerlegungInhalt("ordner", {
+    const inhalt = einteilungBeiVerlegungInhalt("ordner", {
       start: new Date("2026-09-05T18:00:00+02:00"),
       ort: "Halle 2",
       beschreibung: "Herren 1 vs. Herren 2",
@@ -82,8 +82,8 @@ describe("zuordnungEntferntWegenVerlegungInhalt", () => {
     expect(inhalt.zeilen).toContain("Herren 1 vs. Herren 2");
   });
 
-  it("weist im Kleingedruckten auf eine erneute Eintragung hin", () => {
-    const inhalt = zuordnungEntferntWegenVerlegungInhalt("kassierer", {
+  it("weist im Kleingedruckten auf die Möglichkeit zur Abmeldung hin", () => {
+    const inhalt = einteilungBeiVerlegungInhalt("kassierer", {
       start: new Date("2026-09-05T18:00:00+02:00"),
       ort: null,
       beschreibung: null,

@@ -1,3 +1,4 @@
+import { TerminSchutz } from "@/components/termin-schutz";
 import { and, eq, inArray, or } from "drizzle-orm";
 import { AbmeldeanfragenKarte } from "@/components/abmeldeanfragen-karte";
 import { holeOffeneAbmeldeanfragen } from "@/lib/offene-selbsteintragungen";
@@ -85,7 +86,7 @@ const TYP_LABEL: Record<string, string> = {
 export default async function ProfilPage({
   searchParams,
 }: {
-  searchParams: Promise<{ monat?: string; zeige?: string }>;
+  searchParams: Promise<{ schutz?: string; monat?: string; zeige?: string }>;
 }) {
   const session = await requireSession();
   const vereinId = session.user.vereinId!;
@@ -520,6 +521,8 @@ export default async function ProfilPage({
       </header>
 
       <main className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 p-6 pb-24 md:pb-6">
+        {(await searchParams).schutz === "konflikt" && <p role="alert">Änderung nicht möglich. Prüfe, ob der Termin bereits existiert oder zugehörige Daten fehlen.</p>}
+        <TerminSchutz privat />
         <AbmeldeanfragenKarte anfragen={meineAbmeldeanfragen} />
         {neuerStart}
         {verein?.vereinstermineAktiv && (

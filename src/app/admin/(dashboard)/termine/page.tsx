@@ -1,3 +1,4 @@
+import { TerminSchutz } from "@/components/termin-schutz";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/session";
@@ -41,7 +42,7 @@ type Tab = "testspiele" | "rundenspiele";
 export default async function TerminePage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ schutz?: string; tab?: string }>;
 }) {
   const session = await requireAdmin();
   const vereinId = session.user.vereinId!;
@@ -51,6 +52,8 @@ export default async function TerminePage({
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="font-heading text-2xl font-semibold">Spiele &amp; Turniere</h1>
+        {(await searchParams).schutz === "konflikt" && <p role="alert">Änderung nicht möglich. Prüfe, ob der Termin bereits existiert oder zugehörige Daten fehlen.</p>}
+        {session.user.istAdmin && <TerminSchutz />}
         <p className="text-sm text-muted-foreground">
           Alle Spieltermine des Vereins — importierte Liga-Pflichtspiele
           (Hallenspielplan) und selbst angelegte Freundschaftsspiele/Turniere.

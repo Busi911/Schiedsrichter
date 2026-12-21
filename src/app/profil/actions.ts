@@ -17,6 +17,7 @@ import {
   users,
   vereine,
 } from "@/db/schema";
+import { kalenderAdresse } from "@/lib/ics-abruf";
 import { syncSchiedsrichterIcsFeed } from "@/lib/ics-sync";
 import { bedarfFuer, mannschaftBedarfDeaktiviertFuer, bedarfOverrideFuer } from "@/lib/dienste";
 import { SELBST_ANMELDBARE_TYPEN } from "@/lib/eigene-offene-dienste";
@@ -307,10 +308,10 @@ export async function updateIcsFeedUrl(formData: FormData) {
   await withTenant(vereinId, (tx) =>
     tx
       .insert(schiedsrichterProfile)
-      .values({ userId, icsFeedUrl: icsFeedUrl.trim() })
+      .values({ userId, icsFeedUrl: kalenderAdresse(icsFeedUrl) })
       .onConflictDoUpdate({
         target: schiedsrichterProfile.userId,
-        set: { icsFeedUrl: icsFeedUrl.trim() },
+        set: { icsFeedUrl: kalenderAdresse(icsFeedUrl) },
       })
   );
 

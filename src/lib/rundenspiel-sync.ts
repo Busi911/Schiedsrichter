@@ -1,6 +1,8 @@
+import { tagKey } from "./kalender";
+import { pruefeBestand } from "./termin-schutz";
 import "server-only";
 import { holeSyncBerechtigteVereinIds } from "@/lib/sync-berechtigung";
-import { and, asc, eq, gte, inArray, isNull, ne, notInArray } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, ne, notInArray } from "drizzle-orm";
 import { withTenant } from "@/db";
 import { adminDb } from "@/db/admin";
 import { mannschaften, termine, terminZuordnungen, vereine, ligaVereine } from "@/db/schema";
@@ -13,7 +15,7 @@ import { holeNuligaJson, type NuligaDiagnose } from "./nuliga-scraper";
 import {
   sendeRundenspielAenderungenBenachrichtigung,
   sendeVerlegungAnSchiedsrichterUndTrainerBenachrichtigungen,
-  sendeZuordnungEntferntWegenVerlegungBenachrichtigungen,
+  sendeEinteilungsHinweiseBeiVerlegung,
 } from "./rundenspiel-benachrichtigung";
 import { sendeDuplikatBenachrichtigungen } from "./duplikat-benachrichtigung";
 
@@ -109,12 +111,12 @@ export type RundenspielAenderung = {
   ergebnisAuswaerts: number | null;
 };
 
-// Eine bei einer Verlegung entfernte Zuordnung (siehe
+// Eine von einer Verlegung betroffene Zuordnung (siehe
 // importiereRundenspielEreignisse) — Basis für
-// sendeZuordnungEntferntWegenVerlegungBenachrichtigungen
+// sendeEinteilungsHinweiseBeiVerlegung
 // (rundenspiel-benachrichtigung.ts). Nur Zuordnungen mit userId (echtes
 // Konto) landen hier, "ohne Login"-Zuordnungen haben keinen Mail-Empfänger.
-export type EntfernteZuordnungBeiVerlegung = {
+export type EinteilungBeiVerlegung = {
   terminId: string;
   userId: string;
   funktionstraegerTyp: string;
@@ -192,7 +194,7 @@ export async function importiereRundenspielEreignisse(
   // der passende Funktionsträger erst NACH dem letzten Sync angelegt
   // wurde).
   const terminIds: string[] = [];
-  const entfernteZuordnungen: EntfernteZuordnungBeiVerlegung[] = [];
+  const betroffeneEinteilungen: EinteilungBeiVerlegung[] = [];
 
   await withTenant(vereinId, async (tx) => {
     // Explizite Sortierung, damit findeMannschaft bei mehreren Treffern
@@ -298,15 +300,7 @@ export async function importiereRundenspielEreignisse(
             });
           }
           if (aenderung?.verlegt) {
-            // Wer sich für den ALTEN Zeitpunkt eingetragen hatte, kann zum
-            // neuen ggf. nicht mehr — Zuordnung entfernen statt sie
-            // stillschweigend auf den verlegten Termin "mitzunehmen" (die
-            // betroffene Person bekäme sonst nie mit, dass sich der Termin
-            // geändert hat, siehe sendeZuordnungEntferntWegenVerlegung-
-            // Benachrichtigungen in rundenspiel-benachrichtigung.ts).
-            // Schiedsrichter bei echten Ligaspielen bewusst ausgenommen —
-            // die stellt ohnehin der Verband, siehe
-            // brauchtSchiedsrichterVomVerein in besetzung.ts.
+            // Einteilungen erhalten und über die neue Zeit informieren.
             const betroffeneZuordnungen = await tx.query.terminZuordnungen.findMany({
               where: and(
                 eq(terminZuordnungen.terminId, bestehend.id),
@@ -314,17 +308,9 @@ export async function importiereRundenspielEreignisse(
               ),
             });
             if (betroffeneZuordnungen.length > 0) {
-              await tx
-                .delete(terminZuordnungen)
-                .where(
-                  and(
-                    eq(terminZuordnungen.terminId, bestehend.id),
-                    ne(terminZuordnungen.funktionstraegerTyp, "schiedsrichter")
-                  )
-                );
               for (const z of betroffeneZuordnungen) {
                 if (z.userId) {
-                  entfernteZuordnungen.push({
+                  betroffeneEinteilungen.push({
                     terminId: bestehend.id,
                     userId: z.userId,
                     funktionstraegerTyp: z.funktionstraegerTyp,
@@ -389,7 +375,7 @@ export async function importiereRundenspielEreignisse(
     }
   });
 
-  return { neu, aktualisiert, aenderungen, terminIds, entfernteZuordnungen };
+  return { neu, aktualisiert, aenderungen, terminIds, betroffeneEinteilungen };
 }
 
 // locationId steckt als erstes Segment in der UID (siehe bildeUid in
@@ -407,18 +393,7 @@ function locationIdAusUid(uid: string): string | null {
   return uid.match(/^rundenspiel:([^:]+):/)?.[1] ?? null;
 }
 
-// Reiner Vergleich (ohne DB-Zugriff, siehe rundenspiel-sync.test.ts):
-// bereits importierte Rundenspiele einer aktuell synchronisierten Halle/
-// Mannschaft, die im frisch geparsten Feed nicht mehr auftauchen — z.B. weil
-// nuLiga die Zeile nachträglich mit "x" als durch ein anderes Spiel ersetzt
-// markiert hat (das Spiel bleibt dabei bei nuLiga selbst sichtbar
-// stehen, "ausgext", nur ohne gültige Uhrzeit-Zelle mehr, siehe
-// nuliga-scraper.ts) — der frische Feed ist für die synchronisierten
-// locationIds die vollständige, aktuelle Wahrheit, ein Fehlen dort bedeutet
-// also "nicht mehr gültig". Nur Termine EINER der aktuell synchronisierten
-// locationIds betroffen — ein Termin einer nicht mehr konfigurierten Halle/
-// Mannschaft (z.B. nach Entfernen der Hallen-ID) bleibt unangetastet, dafür
-// müsste sie ja gerade NICHT mehr Teil dieses Sync-Laufs sein.
+// Nur Fehlstellen der aktuell betrachteten Hallen und Teams melden.
 export function ermittleVerwaisteRundenspielIds(
   bestehende: { id: string; icsUid: string | null }[],
   locationIds: string[],
@@ -434,18 +409,13 @@ export function ermittleVerwaisteRundenspielIds(
     .map((t) => t.id);
 }
 
-// Löscht die von ermittleVerwaisteRundenspielIds gefundenen Termine. Nur
-// ZUKÜNFTIGE Termine (start >= jetzt): vergangene, bereits gespielte Termine
-// bleiben unangetastet, selbst wenn ihre Halle/Mannschaft aktuell
-// synchronisiert wird — die History soll dadurch nicht rückwirkend
-// verschwinden. Cascade-Löschung (siehe termin_zuordnung/benachrichtigung in
-// db/schema.ts) entfernt dabei automatisch auch bereits zugeordnete
-// Schiedsrichter/Zeitnehmer und offene Benachrichtigungen für diesen Termin.
-export async function entferneVerwaisteRundenspiele(
+// Nur zur Prüfung vormerken. Rückgabewert zählt tatsächlich gelöschte Spiele.
+export async function pruefeFehlendeRundenspiele(
   vereinId: string,
   locationIds: string[],
   aktuelleUids: Set<string>,
-  jetzt = new Date()
+  jetzt = new Date(),
+  fenster?: (id: string, start: Date) => boolean
 ): Promise<number> {
   if (locationIds.length === 0) return 0;
 
@@ -457,14 +427,16 @@ export async function entferneVerwaisteRundenspiele(
         eq(termine.quelle, "rundenspiel_import"),
         gte(termine.start, jetzt)
       ),
-      columns: { id: true, icsUid: true },
+      columns: { id: true, icsUid: true, start: true },
     });
 
-    const verwaisteIds = ermittleVerwaisteRundenspielIds(kandidaten, locationIds, aktuelleUids);
-    if (verwaisteIds.length === 0) return 0;
-
-    await tx.delete(termine).where(inArray(termine.id, verwaisteIds));
-    return verwaisteIds.length;
+    for (const id of new Set(locationIds)) {
+      const gruppe = kandidaten.filter(t => t.icsUid && locationIdAusUid(t.icsUid) === id
+        && (!fenster || fenster(id, t.start)));
+      const fehlt = ermittleVerwaisteRundenspielIds(gruppe, [id], aktuelleUids);
+      await pruefeBestand(tx, vereinId, gruppe.map(t => t.id), fehlt, "Spielplan");
+    }
+    return 0;
   });
 }
 
@@ -473,7 +445,7 @@ export type NuligaSyncErgebnis = {
   aktualisiert: number;
   entfernt: number;
   aenderungen: RundenspielAenderung[];
-  entfernteZuordnungen: EntfernteZuordnungBeiVerlegung[];
+  betroffeneEinteilungen: EinteilungBeiVerlegung[];
   parseFehler: { index: number; grund: string }[];
   abrufFehler: { locationId: string; requestedMonth: string; grund: string }[];
   diagnose: NuligaDiagnose[];
@@ -496,7 +468,7 @@ export async function synchronisiereNuligaHallen(
       aktualisiert: 0,
       entfernt: 0,
       aenderungen: [],
-      entfernteZuordnungen: [],
+      betroffeneEinteilungen: [],
       parseFehler: [],
       abrufFehler: [],
       diagnose: [],
@@ -505,12 +477,14 @@ export async function synchronisiereNuligaHallen(
 
   const { json, fehler: abrufFehler, diagnose } = await holeNuligaJson(hallenIds, 10, new Date(), verband);
   const { ereignisse, fehler: parseFehler } = parseRundenspielJson(json);
-  const { neu, aktualisiert, aenderungen, entfernteZuordnungen } =
+  const { neu, aktualisiert, aenderungen, betroffeneEinteilungen } =
     await importiereRundenspielEreignisse(vereinId, ereignisse);
-  const entfernt = await entferneVerwaisteRundenspiele(
+  const entfernt = await pruefeFehlendeRundenspiele(
     vereinId,
-    hallenIds,
-    new Set(ereignisse.map((e) => e.uid))
+    parseFehler.length ? [] : hallenIds.filter(id => !abrufFehler.some(f => f.locationId === id)),
+    new Set(ereignisse.map((e) => e.uid)), new Date(),
+    (id, start) => diagnose.some(d => d.locationId === id && d.eventsGefunden > 0 &&
+      d.requestedMonth === tagKey(start).slice(0,7))
   );
 
   return {
@@ -518,7 +492,7 @@ export async function synchronisiereNuligaHallen(
     aktualisiert,
     entfernt,
     aenderungen,
-    entfernteZuordnungen,
+    betroffeneEinteilungen,
     parseFehler,
     abrufFehler,
     diagnose,
@@ -563,9 +537,9 @@ export async function synchronisiereAlleAktivenNuligaVereine() {
       }
 
       try {
-        await sendeZuordnungEntferntWegenVerlegungBenachrichtigungen(
+        await sendeEinteilungsHinweiseBeiVerlegung(
           verein,
-          ergebnis.entfernteZuordnungen
+          ergebnis.betroffeneEinteilungen
         );
       } catch {
         // ignoriert — der Sync selbst war bereits erfolgreich.
@@ -575,7 +549,7 @@ export async function synchronisiereAlleAktivenNuligaVereine() {
         await sendeVerlegungAnSchiedsrichterUndTrainerBenachrichtigungen(
           verein,
           ergebnis.aenderungen,
-          ergebnis.entfernteZuordnungen
+          ergebnis.betroffeneEinteilungen
         );
       } catch {
         // ignoriert — der Sync selbst war bereits erfolgreich.

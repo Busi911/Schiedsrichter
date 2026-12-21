@@ -2,13 +2,13 @@ import "server-only";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { adminDb } from "@/db/admin";
 import { funktionstraegerRollen, termine, terminZuordnungen, users } from "@/db/schema";
-import type { EntfernteZuordnungBeiVerlegung, RundenspielAenderung } from "./rundenspiel-sync";
+import type { EinteilungBeiVerlegung, RundenspielAenderung } from "./rundenspiel-sync";
 import { sendMail } from "./mailer";
 import { emailAlsHtml, emailAlsText, type EmailInhalt, type EmailZeile } from "./email-layout";
 import { formatDatumZeit } from "./format";
 import { formatErgebnis } from "./termin-label";
 import { appUrl } from "./app-url";
-import { terminVerlegtInhalt, zuordnungEntferntWegenVerlegungInhalt } from "./zuordnung";
+import { terminVerlegtInhalt, einteilungBeiVerlegungInhalt } from "./zuordnung";
 import { abmeldeInfo } from "./abmelden";
 import { istKurzfristig } from "./spiel-aenderung-sammeln";
 import {
@@ -114,36 +114,36 @@ async function sendeAdminUebersicht(
 // siehe synchronisiereAlleAktivenHandballNetMannschaften in
 // handball-net-sync.ts) — bewusst OHNE Opt-in (anders als
 // sendeRundenspielAenderungenBenachrichtigung oben): das hier informiert die
-// direkt BETROFFENE Person über den Wegfall ihrer eigenen Zuordnung, kein
+// direkt BETROFFENE Person über die geänderte Zeit ihrer Einteilung, kein
 // zusätzlicher Admin-Kanal, den man sich aussuchen könnte.
-export async function sendeZuordnungEntferntWegenVerlegungBenachrichtigungen(
+export async function sendeEinteilungsHinweiseBeiVerlegung(
   verein: { id: string; name: string },
-  entfernte: EntfernteZuordnungBeiVerlegung[]
+  betroffene: EinteilungBeiVerlegung[]
 ): Promise<{ versendet: number }> {
-  if (entfernte.length === 0) return { versendet: 0 };
+  if (betroffene.length === 0) return { versendet: 0 };
 
   let versendet = 0;
-  for (const e of entfernte) {
+  for (const e of betroffene) {
     const [person, termin] = await Promise.all([
-      adminDb.query.users.findFirst({ where: eq(users.id, e.userId) }),
-      adminDb.query.termine.findFirst({ where: eq(termine.id, e.terminId) }),
+      adminDb.query.users.findFirst({ where: and(eq(users.id, e.userId), eq(users.vereinId, verein.id)) }),
+      adminDb.query.termine.findFirst({ where: and(eq(termine.id, e.terminId), eq(termine.vereinId, verein.id)) }),
     ]);
     if (!person || !termin) continue;
 
     const inhalt: EmailInhalt = {
       vereinName: verein.name,
-      ...zuordnungEntferntWegenVerlegungInhalt(e.funktionstraegerTyp, termin),
+      ...einteilungBeiVerlegungInhalt(e.funktionstraegerTyp, termin),
     };
     try {
       await sendMail(
         person.email,
-        "Termin verlegt — deine Zuordnung wurde entfernt",
+        "Termin verlegt – bitte Einteilung prüfen",
         emailAlsText(inhalt),
         emailAlsHtml(inhalt)
       );
       versendet++;
     } catch (err) {
-      console.error("Verlegungs-Entfernungs-Mail konnte nicht gesendet werden:", err);
+      console.error("Verlegungs-Mail konnte nicht gesendet werden:", err);
     }
   }
   return { versendet };
@@ -220,13 +220,13 @@ async function sendeVerlegungAnPerson(
 // Bei einer Verlegung eines Ligaspiels (Sync) bleiben Schiedsrichter eingetragen (der Verband setzt sie an) und Trainer sind nie
 // zugeordnet — beide erfahren sonst nichts. Deshalb eine Info-Mail (bewusst OHNE Opt-in und nicht abbestellbar, wie jede Verlegung):
 // an die für den Termin eingetragenen Schiedsrichter mit Login und an die aktiven Trainer der Mannschaft. Wer schon die Mail
-// "Zuordnung entfernt" bekommen hat (entfernte), bekommt diese nicht zusätzlich. Spieler haben kein Konto und sind nicht erreichbar.
+// zur geänderten Einteilung bekommen hat (betroffene), bekommt diese nicht zusätzlich. Spieler haben kein Konto und sind nicht erreichbar.
 // Seit 06.12.2026 (Betreiber): gesammelt, EINE Mail am Tag um 20 Uhr (versendeGesammelteSpielAenderungen); kurzfristige
 // Verlegungen (istKurzfristig: neuer oder alter Termin in < 48 h) gehen weiter sofort.
 export async function sendeVerlegungAnSchiedsrichterUndTrainerBenachrichtigungen(
   verein: { id: string; name: string },
   aenderungen: RundenspielAenderung[],
-  entfernte: EntfernteZuordnungBeiVerlegung[] = [],
+  betroffene: EinteilungBeiVerlegung[] = [],
   jetzt: Date = new Date()
 ): Promise<{ versendet: number }> {
   let versendet = 0;
@@ -235,7 +235,7 @@ export async function sendeVerlegungAnSchiedsrichterUndTrainerBenachrichtigungen
     const termin = await adminDb.query.termine.findFirst({ where: and(eq(termine.id, a.terminId), eq(termine.vereinId, verein.id)) });
     if (!termin) continue;
 
-    const bereitsInformiert = new Set(entfernte.filter((e) => e.terminId === a.terminId).map((e) => e.userId));
+    const bereitsInformiert = new Set(betroffene.filter((e) => e.terminId === a.terminId).map((e) => e.userId));
     const schiris = await adminDb
       .select({ userId: terminZuordnungen.userId })
       .from(terminZuordnungen)
