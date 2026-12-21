@@ -1,3 +1,4 @@
+import { rangliste } from "./__fixtures__/spieltag";
 // Tests des NDR-Parsers gegen NACHGEBAUTE Fixtures (siehe __fixtures__/README.md). Nur Spiel-, Ergebnis- und Tabellendaten.
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -91,4 +92,17 @@ describe("ndr: 1. HBL (Seite je Spieltag)", () => {
 
 it("übernimmt keine Spiele eines falschen einzelnen Spieltags", () => {
   expect(() => parseNdrSpieltag(HBL1, { liga: "hbl1", saison: "2026/27", spieltag: 3, jetzt: JETZT })).toThrow(/Spieltag 3 fehlt/);
+});
+
+it("behält geteilte Ränge und löst Berichtlinks in Heim-/Gastreihenfolge auf", () => {
+  const parse = (html: string) => parseNdrSpieltag(html, { liga: "hbl1", saison: "2026/27", spieltag: 1 });
+  const p = parse(rangliste());
+  expect(p.warnungen).toEqual([]);
+  expect(p.tabelle).toHaveLength(18);
+  expect(p.tabelle.filter(z => z.rang === 3)).toHaveLength(5);
+  expect(p.spiele.flatMap(s => [s.home.externalId, s.away.externalId])).toEqual(
+    Array.from({ length: 18 }, (_, i) => "mannschafthandball" + (100 + i)));
+  const doppelt = parse(rangliste().replaceAll("Club 101", "Club 100"));
+  expect(doppelt.spiele).toHaveLength(8);
+  expect(doppelt.warnungen.join()).toContain("eindeutige Teamzuordnung");
 });

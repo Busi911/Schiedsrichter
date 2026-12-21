@@ -1,4 +1,4 @@
-import { spieltagHtml } from "./__fixtures__/spieltag";
+import { rangliste, spieltagHtml } from "./__fixtures__/spieltag";
 // Sync der Quelle ndr.de gegen ein echtes Postgres (nur mit TEST_DATABASE_ADMIN_URL). HTTP ist durch die nachgebaute Fixture ersetzt.
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -28,7 +28,7 @@ describe.skipIf(!ADMIN_URL)("ndr-Sync (Postgres)", () => {
     return HBL2;
   };
   const lauf = (extra: { nurTabelle?: boolean; maxSeiten?: number } = {}) =>
-    synchronisiereSpieltage({ db, hole: extra.nurTabelle ? async () => HBL2.replaceAll("6. Spieltag", "1. Spieltag") : hole, liga: "hbl2", saison: "2026/27", jetzt, profil: ndrSyncProfil(), maxSeiten: 8, ...extra });
+    synchronisiereSpieltage({ db, hole: extra.nurTabelle ? async () => rangliste(true) : hole, liga: "hbl2", saison: "2026/27", jetzt, profil: ndrSyncProfil(), maxSeiten: 8, ...extra });
   const raeumeAuf = async () => {
     await db.delete(schema.ligaVereine);
     await db.delete(schema.ligaGruppen);
@@ -99,6 +99,36 @@ describe.skipIf(!ADMIN_URL)("ndr-Sync (Postgres)", () => {
       expect((await importiere(falsch)).status).toBe("fehler");
       expect(await stand()).toMatchObject({ status: "fehler", letzterErfolgAm: gut!.letzterErfolgAm });
       expect(await spiele()).toEqual(vorher);
+    }
+  });
+
+  it("erhält bei Teilantworten die HBL1-Tabelle und den letzten erfolgreichen Abruf", async () => {
+    const importiere = (html: string, nurTabelle = false) => synchronisiereSpieltage({
+      db, hole: async pfad => {
+        if (!pfad.endsWith("_matchDay-1.html")) throw new Error("Nur Spieltag 1 im Test");
+        return html;
+      }, liga: "hbl1", saison: "2026/27", jetzt,
+      profil: ndrSyncProfil(), voll: true, nurTabelle,
+    });
+    const stand = () => db.query.ligaQuellenAbrufe.findFirst({
+      where: eq(schema.ligaQuellenAbrufe.schluessel, "hbl1:2026/27:md1"),
+    });
+    const html = rangliste();
+    await importiere(html);
+    const gut = await stand();
+    expect(gut?.status).toBe("ok");
+    expect(gut?.letzterErfolgAm).toBeInstanceOf(Date);
+    const gruppe = await db.query.ligaGruppen.findFirst({ where: eq(schema.ligaGruppen.spielklasse, "1. HBL") });
+    const zeilen = () => db.select().from(schema.ligaTabellenzeilen)
+      .where(eq(schema.ligaTabellenzeilen.gruppeId, gruppe!.id)).orderBy(schema.ligaTabellenzeilen.nuligaTeamtableId);
+    const vorher = await zeilen();
+    expect(vorher).toHaveLength(18);
+    const weniger = rangliste(false, 8);
+    const teil = rangliste(false, 8, 17);
+    for (const [seite, nur] of [[weniger, false], [teil, false], [teil, true]] as const) {
+      expect((await importiere(seite, nur)).status).toBe("fehler");
+      expect(await stand()).toMatchObject({ status: "fehler", letzterErfolgAm: gut!.letzterErfolgAm, meta: gut!.meta });
+      expect(await zeilen()).toEqual(vorher);
     }
   });
 });

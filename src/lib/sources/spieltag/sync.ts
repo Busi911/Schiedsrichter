@@ -250,6 +250,8 @@ export async function synchronisiereSpieltage(opt: SpieltagSyncOptionen): Promis
       .map((x) => x.r);
   }
 
+  const bestand = await db.select({ id: ligaTabellenzeilen.nuligaTeamtableId })
+    .from(ligaTabellenzeilen).where(eq(ligaTabellenzeilen.gruppeId, gruppeId));
   const geholt = new Map<number, GeholteRunde>();
   const ladeRunde = async (r: number): Promise<boolean> => {
     if (geholt.has(r)) return true;
@@ -261,11 +263,20 @@ export async function synchronisiereSpieltage(opt: SpieltagSyncOptionen): Promis
       anfragen++;
       const html = await hole(pf.spieltagPfad(liga, r));
       const p = pf.parse(html, { liga, saison, spieltag: r });
-      const unsicher = !nurTabelle && (p.warnungen.length > 0 || !p.spiele.length);
+      // Kein fixes Soll für Nachholspiele oder den Saisonbeginn.
+      const ids = new Set(p.tabelle.map(z => z.teamId));
+      const vorher = abrufe.get(r);
+      const luecke = (nurTabelle && !ids.size) ||
+        (ids.size > 0 && bestand.some(z => !ids.has(z.id))) ||
+        ids.size !== p.tabelle.length || p.spiele.length < (vorher?.meta?.gesamt ?? 0);
+      const unsicher = luecke || p.warnungen.length > 0 || !p.spiele.length;
+      if (luecke || (unsicher && (nurTabelle || vorher?.letzterErfolgAm))) {
+        throw new Error(p.warnungen[0] ?? "Spieltag oder Tabelle unvollständig, bisheriger Stand erhalten");
+      }
       if (unsicher) problem = true;
       const m = { ...berechneRundenMeta(p.spiele), zuordnung: zuordnungsStand };
-      metaJeRunde.set(r, m);
-      geholt.set(r, { runde: r, spiele: p.spiele, tabelle: p.tabelle, teams: p.teams });
+      if (!unsicher) metaJeRunde.set(r, m);
+      geholt.set(r, { runde: r, spiele: p.spiele, tabelle: unsicher ? [] : p.tabelle, teams: p.teams });
       for (const w of p.warnungen.slice(0, 3)) warn(`${meta.kurz} Spieltag ${r}: ${w}`);
       if (unsicher) await speichereAbruf(r, false, "Spieltag unvollständig, Stand möglicherweise veraltet", null);
       else if (!nurTabelle) await speichereAbruf(r, true, null, m);
@@ -289,7 +300,7 @@ export async function synchronisiereSpieltage(opt: SpieltagSyncOptionen): Promis
   if (tabelle && tabelle.length === 0) tabelle = null;
 
   if (geholt.size === 0) {
-    if (kandidaten.length === 0) return ergebnis("erfolgreich"); // nichts fällig
+    if (!problem && kandidaten.length === 0) return ergebnis("erfolgreich"); // nichts fällig
     return ergebnis("fehler"); // alle fälligen Seiten fehlgeschlagen: nichts geändert
   }
 
@@ -339,7 +350,6 @@ export async function synchronisiereSpieltage(opt: SpieltagSyncOptionen): Promis
           punkteMinus: excluded(ligaTabellenzeilen.punkteMinus),
         },
       });
-    await db.delete(ligaTabellenzeilen).where(and(eq(ligaTabellenzeilen.gruppeId, gruppeId), notInArray(ligaTabellenzeilen.nuligaTeamtableId, tabelle.map((z) => z.teamId))));
     await db.update(ligaGruppen).set({ tabelleSynchronisiertAm: new Date() }).where(eq(ligaGruppen.id, gruppeId));
   }
 
