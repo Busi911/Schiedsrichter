@@ -178,8 +178,8 @@ async function protokolliere(
   // aktualisieren") macht weiter.
   const stempel =
     art === "struktur"
-      ? { strukturSynchronisiertAm: lauf.unvollstaendig ? undefined : new Date(), syncStatus: status }
-      : { spieleSynchronisiertAm: lauf.unvollstaendig ? undefined : new Date(), syncStatus: status };
+      ? { strukturSynchronisiertAm: lauf.unvollstaendig || status === "fehler" ? undefined : new Date(), syncStatus: status }
+      : { spieleSynchronisiertAm: status !== "erfolgreich" ? undefined : new Date(), syncStatus: status };
   await db.update(ligaVereine).set(stempel).where(eq(ligaVereine.id, ligaVereinId));
   return {
     status,

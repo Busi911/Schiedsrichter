@@ -1,3 +1,4 @@
+import { leseCache, oeffentlicherGet } from "../import-abruf";
 import "server-only";
 import { beschreibeFormat, beschreibeNichtBild, contentTypeKannBildSein, erkenneBildtyp, maskierePersonendaten } from "@/lib/bildtyp";
 import { istErlaubteNuligaBildUrl } from "./verbaende";
@@ -34,35 +35,16 @@ function warte(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-export const holeNuligaHtml: HoleHtml = async (url) => {
-  for (let versuch = 0; versuch < 2; versuch++) {
-    const wartezeit = letzterRequest + MIN_ABSTAND_MS - Date.now();
-    if (wartezeit > 0) await warte(wartezeit);
-    letzterRequest = Date.now();
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
-    try {
-      const response = await fetch(url, {
-        signal: controller.signal,
-        headers: {
-          "User-Agent": USER_AGENT,
-          Accept: "text/html,application/xhtml+xml",
-          "Accept-Language": "de-DE,de;q=0.9",
-        },
-      });
-      if ((response.status === 429 || response.status >= 500) && versuch === 0) {
-        await warte(5_000);
-        continue;
-      }
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await response.text();
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-  throw new Error("nuLiga nicht erreichbar");
-};
+const laufend = leseCache<string>();
+export const holeNuligaHtml: HoleHtml = url => laufend(url, async () =>
+  (await oeffentlicherGet(url, {
+    headers: {
+      "User-Agent": USER_AGENT,
+      Accept: "text/html,application/xhtml+xml",
+      "Accept-Language": "de-DE,de;q=0.9",
+    },
+  }, gedrosselt)).text
+);
 
 // Vereinsseite holen UND die Cookies mitnehmen, die nuLiga dabei setzt — Grundlage für den Bildabruf im selben Zusammenhang.
 // Die Cookies werden nie gespeichert oder angezeigt, nur für den Folgeabruf an denselben (freigegebenen) Host benutzt.

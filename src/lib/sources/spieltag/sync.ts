@@ -84,7 +84,7 @@ export function rundeFaellig(a: { letzterErfolgAm: Date | null; meta: RundenMeta
     const abstand = jetzt.getTime() - Date.parse(d + "T00:00:00Z");
     return abstand >= -6 * STUNDE && abstand <= 30 * STUNDE;
   }) : von !== null && bis !== null && jetzt.getTime() >= von && jetzt.getTime() <= bis;
-  if (laeuft || nah) return alter >= 10 * MIN ? "heiss" : null;
+  if (laeuft || (nah && m.beendet < m.gesamt)) return alter >= 10 * MIN ? "heiss" : null;
   if (m.beendet < m.gesamt) return alter >= 6 * STUNDE ? "offen" : null;
   return alter >= 7 * TAG ? "ruhig" : null;
 }
@@ -261,12 +261,14 @@ export async function synchronisiereSpieltage(opt: SpieltagSyncOptionen): Promis
       anfragen++;
       const html = await hole(pf.spieltagPfad(liga, r));
       const p = pf.parse(html, { liga, saison, spieltag: r });
-      if (!nurTabelle && (p.warnungen.length || !p.spiele.length)) problem = true;
+      const unsicher = !nurTabelle && (p.warnungen.length > 0 || !p.spiele.length);
+      if (unsicher) problem = true;
       const m = { ...berechneRundenMeta(p.spiele), zuordnung: zuordnungsStand };
       metaJeRunde.set(r, m);
       geholt.set(r, { runde: r, spiele: p.spiele, tabelle: p.tabelle, teams: p.teams });
       for (const w of p.warnungen.slice(0, 3)) warn(`${meta.kurz} Spieltag ${r}: ${w}`);
-      await speichereAbruf(r, true, null, m);
+      if (unsicher) await speichereAbruf(r, false, "Spieltag unvollständig, Stand möglicherweise veraltet", null);
+      else if (!nurTabelle) await speichereAbruf(r, true, null, m);
       return true;
     } catch (err) {
       problem = true;

@@ -58,7 +58,7 @@ export async function syncSchiedsrichterIcsFeed(
   // mittendrin fehl, sollen die bis dahin geschriebenen Termine wieder
   // verschwinden statt halb importiert stehen zu bleiben.
   try {
-    const text = await holeKalender(normalisiereFeedUrl(feedUrl));
+    const text = await holeKalender(normalisiereFeedUrl(feedUrl), vereinId, userId);
     const events = await leseKalender(text);
     const nurAbsagen = /^METHOD:CANCEL\s*$/im.test(text);
     ergebnis = await withTenant(vereinId, async (tx) => {

@@ -1,3 +1,4 @@
+import { leseCache, oeffentlicherGet } from "./import-abruf";
 import "server-only";
 import { berlinOffset } from "./format";
 
@@ -248,6 +249,10 @@ const BROWSER_HEADERS = {
   "Accept-Language": "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7",
 };
 
+const monatsdaten = leseCache<ReturnType<typeof parseNuligaSeite> & {
+  httpStatus: number; htmlLaenge: number; zeilenGefunden: number; cacheErlaubt: boolean;
+}>();
+
 // Ruft alle Monats-URLs ab (best effort — ein einzelner fehlgeschlagener
 // Monat/Halle bricht den Gesamtlauf nicht ab) und aggregiert die Ergebnisse
 // zum selben Block-Format wie der bisherige manuelle JSON-Export
@@ -272,38 +277,26 @@ export async function holeNuligaJson(
   for (let i = 0; i < urls.length; i += 2) {
     const gruppe = urls.slice(i, i + 2);
     const antworten = await Promise.allSettled(gruppe.map(async eintrag => {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 20_000);
-      let html: string;
-      let httpStatus: number;
-      try {
-        const response = await fetch(eintrag.url, {
-          signal: controller.signal,
-          headers: BROWSER_HEADERS,
-        });
-        httpStatus = response.status;
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-        html = await response.text();
-      } finally {
-        clearTimeout(timeout);
-      }
-
-      return { html, httpStatus };
+      const nah = eintrag.requestedMonth === jetzt.toISOString().slice(0, 7);
+      return monatsdaten(eintrag.url, async () => {
+        const { text, status, cacheErlaubt } = await oeffentlicherGet(eintrag.url, { headers: BROWSER_HEADERS });
+        if (!/<table\b/i.test(text)) throw new Error("Keine Hallentabelle erkannt");
+        return {
+          ...parseNuligaSeite(text, eintrag.locationId),
+          cacheErlaubt, httpStatus: status, htmlLaenge: text.length, zeilenGefunden: (text.match(/<tr\b/gi) ?? []).length,
+        };
+      }, daten => daten.cacheErlaubt && daten.events.length && daten.events.every(e => !e.zusatz) ? (nah ? 60_000 : 300_000) : 0);
     }));
     for (const [index, antwort] of antworten.entries()) {
       const eintrag = gruppe[index];
       try {
         if (antwort.status === "rejected") throw antwort.reason;
-        const { html, httpStatus } = antwort.value;
-        const { locationName, events } = parseNuligaSeite(html, eintrag.locationId);
-        const zeilenGefunden = (html.match(/<tr\b/gi) ?? []).length;
+        const { locationName, events, httpStatus, htmlLaenge, zeilenGefunden } = antwort.value;
         diagnose.push({
           locationId: eintrag.locationId,
           requestedMonth: eintrag.requestedMonth,
           httpStatus,
-          htmlLaenge: html.length,
+          htmlLaenge,
           zeilenGefunden,
           eventsGefunden: events.length,
         });

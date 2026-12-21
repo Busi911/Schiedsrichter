@@ -51,6 +51,10 @@ describe("bewerteSpieltagsNaehe", () => {
   it("Spiel heute = 3, vor allem anderen", () => {
     expect(bewerteSpieltagsNaehe([spiel("2026-10-17"), spiel(heute)], heute)).toBe(3);
   });
+  it("priorisiert abgesagte und bestätigte Spiele heute nicht", () => {
+    expect(bewerteSpieltagsNaehe([spiel(heute, "abgesagt")], heute)).toBe(1);
+    expect(bewerteSpieltagsNaehe([spiel(heute, "gespielt", 29, true)], heute)).toBe(1);
+  });
   it("gestern gespielt ohne Ergebnis (auch Status gespielt) = 2", () => {
     expect(bewerteSpieltagsNaehe([spiel("2026-10-17")], heute)).toBe(2);
     expect(bewerteSpieltagsNaehe([spiel("2026-10-16", "gespielt")], heute)).toBe(2);

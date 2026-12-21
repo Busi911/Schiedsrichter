@@ -1,3 +1,4 @@
+import { AbrufFehler, abrufRegel, leseCache } from "./import-abruf";
 import "server-only";
 import { lookup } from "node:dns";
 import { get } from "node:https";
@@ -11,7 +12,22 @@ export function kalenderAdresse(roh: string) {
 }
 
 // DNS-Prüfung beim Verbindungsaufbau. Kein zweiter Lookup und keine gemeinsam genutzten Verbindungen.
-export function holeKalender(roh: string, signal = AbortSignal.timeout(12000), sprung = 0): Promise<string> {
+const laufend = leseCache<string>();
+const pausenzeiten = new Map<string, ReturnType<typeof abrufRegel>>();
+
+export function holeKalender(roh: string, vereinId: string, userId: string): Promise<string> {
+  // Die private URL bleibt nur während des Abrufs im Schlüssel.
+  return laufend(JSON.stringify([vereinId, userId, roh]), async () => {
+    const key = JSON.stringify([vereinId, userId, new URL(kalenderAdresse(roh)).origin]);
+    const regel = pausenzeiten.get(key) ?? abrufRegel();
+    if (pausenzeiten.size >= 512) pausenzeiten.delete(pausenzeiten.keys().next().value!);
+    pausenzeiten.set(key, regel);
+    const signal = AbortSignal.timeout(12000);
+    return regel(() => ladeSeite(roh, signal, 0), signal);
+  });
+}
+
+function ladeSeite(roh: string, signal: AbortSignal, sprung: number): Promise<string> {
   const url = kalenderAdresse(roh);
   return new Promise((resolve, reject) => {
     const fehler = () => reject(new Error("Kalender nicht erreichbar oder ungültig."));
@@ -31,11 +47,15 @@ export function holeKalender(roh: string, signal = AbortSignal.timeout(12000), s
       const status = res.statusCode ?? 0;
       if (status >= 300 && status < 400 && res.headers.location && sprung < 3) {
         res.destroy();
-        try { resolve(holeKalender(new URL(res.headers.location, url).href, signal, sprung + 1)); }
+        try { resolve(ladeSeite(new URL(res.headers.location, url).href, signal, sprung + 1)); }
         catch { fehler(); }
         return;
       }
-      if (status !== 200) { res.destroy(); fehler(); return; }
+      if (status !== 200) {
+        reject(new AbrufFehler(status, res.headers["retry-after"]));
+        res.destroy();
+        return;
+      }
       let bytes = 0;
       const teile: Buffer[] = [];
       res.on("data", (chunk: Buffer) => {
@@ -45,7 +65,11 @@ export function holeKalender(roh: string, signal = AbortSignal.timeout(12000), s
       });
       res.on("end", () => res.complete ? resolve(Buffer.concat(teile).toString("utf8")) : fehler());
     });
-    req.on("error", fehler);
+    req.on("error", (err: NodeJS.ErrnoException) => {
+      if (["ECONNRESET", "ETIMEDOUT", "EAI_AGAIN"].includes(err.code ?? "")) {
+        reject(Object.assign(new Error("Kalender nicht erreichbar."), { code: err.code }));
+      } else fehler();
+    });
   });
 }
 

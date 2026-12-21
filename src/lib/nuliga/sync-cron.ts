@@ -39,7 +39,8 @@ export function rangMitVeraltung(naehe: 0 | 1 | 2 | 3, zuletztVollstaendig: Date
 async function spieltagsNaehe(
   db: SyncOptionen["db"],
   ligaVereinId: string,
-  jetzt: Date
+  jetzt: Date,
+  quelle: "alle" | "nuliga" | "handball_net"
 ): Promise<0 | 1 | 2 | 3> {
   const von = tagKey(new Date(jetzt.getTime() - Math.max(1, OFFENE_ERGEBNISSE_TAGE) * TAG_MS));
   const bis = tagKey(new Date(jetzt.getTime() + TAG_MS));
@@ -62,6 +63,7 @@ async function spieltagsNaehe(
     .where(
       and(
         eq(ligaMannschaften.ligaVereinId, ligaVereinId),
+        quelle === "alle" ? undefined : eq(ligaSpiele.quelle, quelle),
         gte(ligaSpiele.datum, von),
         lte(ligaSpiele.datum, bis)
       )
@@ -75,7 +77,8 @@ export function bewerteSpieltagsNaehe(
   heute: string
 ): 0 | 1 | 2 | 3 {
   if (spiele.length === 0) return 0;
-  if (spiele.some((t) => t.datum === heute)) return 3;
+  if (spiele.some(t => t.datum === heute && t.status !== "abgesagt" &&
+      t.status !== "nicht_angetreten" && (t.toreHeim === null || !t.bestaetigt))) return 3;
   // Vergangenes Spiel ohne endgültiges Ergebnis (fehlt oder nur vorläufig); abgesagte/nicht angetretene zählen nicht.
   // "verlegt" zählt mit: das gespeicherte Datum ist der NEUE Termin, nuLiga lässt das "v" auch nach dem Spiel stehen — ein nachgeholtes Spiel ohne
   // Ergebnis muss zügig nachgeladen werden (sonst bleibt es bei "Verlegt / Ergebnis ausstehend", obwohl nuLiga das Ergebnis schon zeigt).
@@ -220,9 +223,9 @@ export async function synchronisiereFaellige(
   const rang = new Map<string, 0 | 1 | 2 | 3>();
   schritt("Spieltagsnähe berechnen");
   for (const v of syncVereine) {
-    const n = await spieltagsNaehe(db, v.id, jetzt);
+    const n = await spieltagsNaehe(db, v.id, jetzt, quelle);
     naehe.set(v.id, n);
-    rang.set(v.id, rangMitVeraltung(n, v.spieleSynchronisiertAm, jetzt));
+    rang.set(v.id, rangMitVeraltung(n, quelle === "handball_net" ? v.handballNetSynchronisiertAm : v.spieleSynchronisiertAm, jetzt));
   }
   // Innerhalb gleicher Dringlichkeit reihum nach dem letzten VERSUCH: ein Verein, dessen Lauf wegen des
   // Zeitlimits nie ganz fertig wird, behält seinen Zeitstempel "zuletzt vollständig" und stünde sonst
@@ -269,7 +272,7 @@ export async function synchronisiereFaellige(
     if (Date.now() - start > budgetMs) break;
     const eintrag: FaelligeErgebnis[number] = { ligaVereinId: v.id, slug: v.slug };
     // Jede Quelle für sich: ein Fehler/Ausfall einer Quelle betrifft die andere nicht.
-    const spieltagsnah = (naehe.get(v.id) ?? 0) > 0;
+    const spieltagsnah = (naehe.get(v.id) ?? 0) >= 2;
     const intervall = spieleIntervallMinuten(spieltagsnah);
     if (v.nuligaClubId && quelle !== "handball_net") {
       const strukturZuletzt = letzterStrukturVersuch.get(v.id);

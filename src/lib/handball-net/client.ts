@@ -1,3 +1,4 @@
+import { AbrufFehler, abrufRegel, leseCache } from "../import-abruf";
 import "server-only";
 
 export type HoleJson = (pfad: string) => Promise<unknown>;
@@ -46,6 +47,10 @@ export function erstelleHandballNetClient(opt: {
     const response = await laden(BASIS + pfad, {
       headers, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(20_000),
     });
+    if ([408, 429, 500, 502, 503, 504].includes(response.status) && response.headers.get("cf-mitigated") !== "challenge") {
+      await response.body?.cancel();
+      throw new AbrufFehler(response.status, response.headers.get("retry-after"));
+    }
     for (const line of response.headers.getSetCookie()) {
       const [pair, ...attributes] = line.split(";");
       const pos = pair.indexOf("=");
@@ -74,47 +79,32 @@ export function erstelleHandballNetClient(opt: {
     tokenBis = jetzt() + 60_000;
   }
 
+  const mitPause = abrufRegel(jetzt, warten);
+  const gleichzeitig = leseCache<unknown>();
+
   async function hole(pfad: string): Promise<unknown> {
     if (!/^\/api\/new\/[A-Za-z0-9_\-./?=&,%:+]*$/.test(pfad) || pfad.includes("..") || pfad.includes("//")) {
       throw new Error("handball.net: ungültiger API-Pfad");
     }
-    if (!token || tokenBis <= jetzt()) await sitzung();
-    let wiederholt = false;
-    let erneuert = false;
-    for (;;) {
+    return mitPause(async () => {
+      if (!token || tokenBis <= jetzt()) await sitzung();
       const r = await request(pfad);
-      if ((r.status === 429 || r.status >= 500) && !wiederholt) {
-        wiederholt = true;
-        const retry = r.headers.get("retry-after");
-        const delay = retry ? (/^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry) - jetzt()) : 5_000;
-        // Lange Sperrfristen niemals durch einen früheren Retry unterschreiten.
-        if (Number.isFinite(delay) && delay <= 20_000) {
-          await r.body?.cancel();
-          await warten(Math.max(0, delay));
-          if (tokenBis <= jetzt()) await sitzung();
-          continue;
-        }
-      }
       const istJson = /\bapplication\/(?:[\w.-]+\+)?json\b/i.test(r.headers.get("content-type") ?? "");
       const body: unknown = istJson ? await r.json().catch(() => null) : null;
       if (!istJson) await r.body?.cancel();
-      const code = body && typeof body === "object" && "code" in body ? body.code : null;
-      if (r.status === 403 && code === "CLIENT_TOKEN_EXPIRED" && !erneuert) {
-        erneuert = true;
-        await sitzung();
-        continue;
-      }
+      if (r.status === 403 && body && typeof body === "object" && "code" in body &&
+          body.code === "CLIENT_TOKEN_EXPIRED") token = null;
       if (!r.ok) throw httpFehler(r, pfad);
       if (!istJson || body === null) throw new Error("handball.net: Antwort ohne gültiges JSON (Format geändert)");
       return body;
-    }
+    });
   }
 
-  return (pfad) => {
+  return (pfad) => gleichzeitig(pfad, () => {
     const lauf = schlange.then(() => hole(pfad));
     schlange = lauf.then(() => undefined, () => undefined);
     return lauf;
-  };
+  });
 }
 
 export const holeHandballNetApi = erstelleHandballNetClient();

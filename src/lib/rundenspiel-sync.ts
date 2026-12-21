@@ -525,7 +525,8 @@ export async function synchronisiereAlleAktivenNuligaVereine() {
         .from(ligaVereine)
         .where(eq(ligaVereine.vereinId, verein.id));
       const ergebnis = await synchronisiereNuligaHallen(verein.id, hallenIds, lv?.verband);
-      ergebnisse.push({ vereinId: verein.id, status: "ok", ...ergebnis });
+      ergebnisse.push({ vereinId: verein.id, status: ergebnis.abrufFehler.length || ergebnis.parseFehler.length
+        ? (ergebnis.diagnose.length ? "teilweise" : "fehler") : "ok", ...ergebnis });
 
       // Best effort: ein Fehler beim Mailversand soll den bereits
       // erfolgreichen Sync nicht als "fehler" ausweisen (analog zum
