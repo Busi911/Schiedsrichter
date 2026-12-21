@@ -1788,3 +1788,24 @@ export const beitragsklassen = pgTable("beitragsklasse", {
   beschreibung: text("beschreibung"),
   aktiv: boolean("aktiv").default(true),
 });
+
+// Importprüfung und Papierkorb. Mandantenregeln und Sicherung vor DELETE in 0128.
+export const terminPruefung = pgTable("termin_pruefung", {
+  terminId: uuid("termin_id").primaryKey().references(() => termine.id, { onDelete: "cascade" }),
+  vereinId: uuid("verein_id").notNull().references(() => vereine.id, { onDelete: "cascade" }),
+  stand: jsonb("stand").notNull(),
+  grund: text("grund").notNull(),
+  gemeldet: timestamp("gemeldet", { withTimezone: true }).notNull().defaultNow(),
+  behalten: boolean("behalten").notNull().default(false),
+});
+
+export const terminPapierkorb = pgTable("termin_papierkorb", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  vereinId: uuid("verein_id").notNull().references(() => vereine.id, { onDelete: "cascade" }),
+  eigentuemer: text("eigentuemer").references(() => users.id, { onDelete: "cascade" }),
+  geloescht: timestamp("geloescht", { withTimezone: true }).notNull().defaultNow(),
+  spiel: jsonb("spiel").notNull(),
+  dienste: jsonb("dienste").notNull(),
+  bedarf: jsonb("bedarf").notNull(),
+  mitfahrer: jsonb("mitfahrer").notNull(),
+}, t => [index("termin_papierkorb_ablauf").on(t.geloescht)]);

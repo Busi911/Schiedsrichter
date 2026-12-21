@@ -42,7 +42,7 @@ export function EintragungsWeg({ loginKarte, children }: { loginKarte: ReactNode
       <div className={cn(weg !== "zugang" && "hidden")}>{loginKarte}</div>
       {weg === "ohne" && (
         <p className="-mt-2 text-sm text-muted-foreground">
-          Kein Login nötig. Bereits angelegte Personen werden automatisch erkannt, bei Unsicherheit prüft der zuständige Wart nach.
+          Kein Login nötig. Ohne Anmeldung bleibt dein Eintrag zunächst ohne Kontozuordnung.
         </p>
       )}
 

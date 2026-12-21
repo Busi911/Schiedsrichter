@@ -3,7 +3,6 @@ import { and, asc, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import { withTenant } from "@/db";
 import {
   funktionstraegerRollen,
-  funktionstraegerTypEnum,
   termine,
   terminZuordnungen,
   users,
@@ -119,14 +118,8 @@ export function abmeldungEntschiedenInhalt(
   };
 }
 
-// Eigene Variante von zuordnungEntferntInhalt oben, speziell für eine
-// Terminverlegung beim nuLiga-/handball.net-Sync (siehe
-// importiereRundenspielEreignisse in rundenspiel-sync.ts): wer sich für den
-// ALTEN Zeitpunkt eingetragen hatte, kann zum neuen ggf. nicht mehr — die
-// Zuordnung wird deshalb entfernt statt stillschweigend mitgenommen. Nennt
-// zusätzlich den neuen Termin (statt nur "entfernt" zu melden) und einen
-// Hinweis zum erneuten Eintragen, falls die Person zum neuen Termin kann.
-export function zuordnungEntferntWegenVerlegungInhalt(
+// Verlegungen ändern den Termin. Bestehende Einteilungen bleiben aktiv.
+export function einteilungBeiVerlegungInhalt(
   rolle: string,
   neuerTermin: { start: Date; ort: string | null; beschreibung: string | null }
 ) {
@@ -135,17 +128,15 @@ export function zuordnungEntferntWegenVerlegungInhalt(
   if (neuerTermin.ort) zeilen.push(`Ort: ${neuerTermin.ort}`);
   if (neuerTermin.beschreibung) zeilen.push(neuerTermin.beschreibung);
   return {
-    ueberschrift: `Der Termin wurde verlegt — deine Zuordnung als ${ZUORDNUNGS_ROLLE_LABEL[rolle] ?? rolle} wurde daher entfernt.`,
+    ueberschrift: `Der Termin wurde verlegt — du bleibst als ${ZUORDNUNGS_ROLLE_LABEL[rolle] ?? rolle} eingeteilt.`,
     zeilen,
-    kleingedrucktes: "Kannst du zum neuen Termin? Dann gerne erneut eintragen.",
+    kleingedrucktes: "Bitte prüfe den neuen Termin und melde dich bei Bedarf ab.",
   };
 }
 
 // Für manuell angelegte Termine (Freundschaftsspiele/Turniere), deren Zeit
 // oder Ort der Admin nachträglich ändert (siehe aktualisiereTerminFelder in
-// admin/(dashboard)/actions.ts). Anders als beim Sync-Fall oben
-// (zuordnungEntferntWegenVerlegungInhalt) bleibt die Zuordnung hier
-// bestehen — die Person wird nur informiert und kann sich bei Bedarf selbst
+// admin/(dashboard)/actions.ts). Betroffene können sich bei Bedarf
 // über /profil abmelden. `rollen` sind alle Rollen dieser Person am Termin
 // (eine Mail pro Person statt pro Zuordnung).
 export function terminVerlegtInhalt(
@@ -265,73 +256,6 @@ export async function sendeMailAnAlle(
       console.error(`${fehlerKontext}:`, err);
     }
   }
-}
-
-// Wer die bei einer öffentlichen Selbsteintragung (ordner-eintragen/
-// zeitnehmer-eintragen) eingegebene Person letztlich IST, für den Rest der
-// jeweiligen Aktion einheitlich behandelt — "userId" entweder aus einem
-// Namensabgleich-Treffer (siehe findeNamensVorschlag) oder, wenn eine
-// E-Mail angegeben wurde, aus einem definitiv aufgelösten Konto (siehe
-// loeseIdentitaetPerEmailAuf unten); "extern" ist der Fallback ohne
-// Konto/E-Mail.
-export type SelbstEintragenIdentitaet =
-  | { art: "userId"; userId: string; email: string }
-  | { art: "extern"; externerName: string; matchVorschlagUserId: string | null };
-
-// Löst die E-Mail-Variante der Identität bei einer öffentlichen
-// Selbsteintragung auf: bestehendes Konto (im eigenen Verein) wiederverwenden
-// oder neu anlegen, dann die Rolle anlegen bzw. aktivieren — SOFORT aktiv
-// (Entscheidung Betreiber 20.10.2026, wie bei der eingeloggten Eintragung);
-// der Wart bekommt eine Info-Mail und kann bei einer Fremdeintragung die
-// Person ansprechen oder in /admin/funktionstraeger löschen.
-// warNeuRegistriert = true, wenn die Rolle dabei neu angelegt oder von inaktiv
-// auf aktiv gesetzt wurde (nicht bei einer schon aktiven Rolle) — steuert
-// die Benachrichtigung an den zuständigen Wart.
-export async function loeseIdentitaetPerEmailAuf(
-  vereinId: string,
-  email: string,
-  name: string,
-  rolle: (typeof funktionstraegerTypEnum.enumValues)[number]
-): Promise<{ identitaet: SelbstEintragenIdentitaet; warNeuRegistriert: boolean }> {
-  return withTenant(vereinId, async (tx) => {
-    let user = await tx.query.users.findFirst({ where: eq(users.email, email) });
-    if (user && user.vereinId !== vereinId) {
-      throw new Error(
-        "Diese E-Mail-Adresse ist bereits einem anderen Verein zugeordnet."
-      );
-    }
-    if (!user) {
-      [user] = await tx
-        .insert(users)
-        .values({ email, name, vereinId })
-        .returning();
-    }
-
-    const vorhandeneRolle = await tx.query.funktionstraegerRollen.findFirst({
-      where: and(
-        eq(funktionstraegerRollen.userId, user.id),
-        eq(funktionstraegerRollen.typ, rolle)
-      ),
-    });
-    let warNeuRegistriert = false;
-    if (!vorhandeneRolle) {
-      await tx
-        .insert(funktionstraegerRollen)
-        .values({ userId: user.id, typ: rolle, aktiv: true });
-      warNeuRegistriert = true;
-    } else if (!vorhandeneRolle.aktiv) {
-      await tx
-        .update(funktionstraegerRollen)
-        .set({ aktiv: true })
-        .where(eq(funktionstraegerRollen.id, vorhandeneRolle.id));
-      warNeuRegistriert = true;
-    }
-
-    return {
-      identitaet: { art: "userId" as const, userId: user.id, email: user.email },
-      warNeuRegistriert,
-    };
-  });
 }
 
 // Prüft die Besetzungs-Obergrenze, BEVOR eine weitere Person eingetragen

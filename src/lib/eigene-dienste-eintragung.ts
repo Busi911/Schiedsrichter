@@ -13,8 +13,7 @@ import type { MehrfachEintragErgebnis } from "@/components/mehrfachauswahl";
 // Öffentliche Selbsteintragung für eigene Dienste (dritter Teil von /eintragen/[token], freigeschaltet vom Dienstwart über
 // vereine.diensteSelbstanmeldungToken). Bewusst einfacher als bei Zeitnehmer/Ordner (lib/selbsteintragung.ts): eigene Dienste haben keine
 // Rollen, also gibt es keinen Namensabgleich mit Funktionsträgern und keine Bestätigung durch den Wart — ein Eintrag zählt sofort.
-// Es wird auch kein Konto angelegt: eingeloggte Personen werden direkt erkannt, eine angegebene E-Mail verknüpft nur, wenn sie zu einer
-// Person DIESES Vereins gehört (dann gibt es eine Bestätigungsmail), sonst wird der Name ohne Login eingetragen.
+// Nur die Session eines Vereinsmitglieds erlaubt die Kontozuordnung.
 
 export const EIGEN_PREFIX = "eigen:";
 
@@ -31,7 +30,6 @@ export async function eigeneDiensteSelbstEintragen(eingabe: {
   dienstArtId: string;
   terminIds: string[];
   name: string;
-  email: string;
   // Gesetzt, wenn die Seite eine Session dieses Vereins erkannt hat (dann zählt die Person aus der Session, nicht das Formular).
   eingeloggtUserId: string | null;
   // Fahrgemeinschaft (nur bei Diensten mit fahrgemeinschaft): freie Plätze und Treffpunkt, gelten für alle gewählten Termine.
@@ -57,10 +55,6 @@ export async function eigeneDiensteSelbstEintragen(eingabe: {
     let person: { id: string; email: string; name: string | null } | null = null;
     if (eingabe.eingeloggtUserId) {
       person = (await tx.query.users.findFirst({ where: and(eq(users.id, eingabe.eingeloggtUserId), eq(users.vereinId, vereinId)) })) ?? null;
-    } else if (eingabe.email && !verein?.istDemo) {
-      // Nur verknüpfen, nie ein Konto anlegen; "user" hat keine RLS, daher der ausdrückliche Vereinsfilter.
-      person =
-        (await tx.query.users.findFirst({ where: and(eq(users.email, eingabe.email.trim().toLowerCase()), eq(users.vereinId, vereinId)) })) ?? null;
     }
     return { art, verein, person };
   });

@@ -1,3 +1,4 @@
+import { gleicheRechte } from "@/lib/sitzungsrechte";
 import NextAuth from "next-auth";
 import type { Adapter } from "next-auth/adapters";
 import Credentials from "next-auth/providers/credentials";
@@ -48,9 +49,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   // die Session übernommen). Der Nodemailer/Magic-Link-Provider funktioniert
   // unverändert, da Einmal-Token weiterhin über den Adapter validiert
   // werden — nur die resultierende Session ist jetzt ein JWT statt einer
-  // DB-Zeile. Nebeneffekt: Rollenänderungen (z.B. Admin-Rechte entziehen)
-  // wirken erst beim nächsten Login der betroffenen Person, nicht sofort
-  // (bewusst in Kauf genommen, siehe Commit-Historie).
+  // DB-Zeile. Bei geänderten Rechten muss die Person sich neu anmelden.
   session: { strategy: "jwt" },
   providers: [
     Credentials({
@@ -117,10 +116,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     verifyRequest: "/login/verify",
   },
   callbacks: {
-    // Nur bei frischem Login gesetzt (user vorhanden, kommt vom Adapter
-    // bzw. von authorize() oben) — bei Folge-Requests wird der bereits im
-    // Token gespeicherte Stand übernommen, damit nicht bei jedem Request
-    // die DB gelesen werden muss (siehe Nebeneffekt-Kommentar oben).
     async jwt({ token, user }) {
       if (user) {
         token.id = user.id;
@@ -145,6 +140,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             console.error("letzterLoginAm konnte nicht aktualisiert werden:", err);
           });
         }
+      }
+      if (!user) {
+        if (!token.id) return null;
+        const id = token.id;
+        const aktuell = await mitColdStartRetry(() => db.query.users.findFirst({
+          where: eq(users.id, id),
+          columns: { vereinId: true, istAdmin: true, istAdminLesend: true, istSystemAdmin: true, mussPasswortAendern: true },
+        }));
+        if (!aktuell || !gleicheRechte(token, aktuell)) return null;
+        token.mussPasswortAendern = aktuell.mussPasswortAendern;
       }
       return token;
     },

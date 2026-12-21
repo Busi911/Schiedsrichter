@@ -68,7 +68,8 @@ describe.skipIf(!ADMIN_URL)("Mitfahren (Postgres)", () => {
     const { ladeMitfahrAngebote } = await import("./mitfahren");
     const angebote = await ladeMitfahrAngebote(vereinId);
     expect(angebote).toHaveLength(1);
-    expect(angebote[0].fahrten).toEqual([{ zuordnungId: fahrtId, fahrer: "Jan Fahrer", frei: 2, hinweis: null }]);
+    expect((await ladeMitfahrAngebote(vereinId, true))[0].fahrten[0].fahrer).toBe("Jan Fahrer");
+    expect(angebote[0].fahrten).toEqual([{ zuordnungId: fahrtId, fahrer: "Fahrt 1", frei: 2, hinweis: null }]);
   });
 
   it("trägt bis zur Platzzahl ein, informiert den Fahrer, lehnt Doppelte, Volle und Fremde ab", async () => {

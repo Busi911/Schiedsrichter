@@ -184,7 +184,7 @@ describe.skipIf(!ADMIN_URL)("Auswärtsspiele als Termine (Postgres)", () => {
     expect(await auswaertsTermine()).toHaveLength(1);
   });
 
-  it("Verlegung: neue Zeit, Einteilungen entfallen, Eingeteilte mit Login bekommen eine Mail", async () => {
+  it("Verlegung: neue Zeit, Einteilungen bleiben, Eingeteilte mit Login bekommen eine Mail", async () => {
     await pflege();
     const [t] = await auswaertsTermine();
     await testDb.insert(schema.terminZuordnungen).values([
@@ -196,7 +196,7 @@ describe.skipIf(!ADMIN_URL)("Auswärtsspiele als Termine (Postgres)", () => {
     expect((await pflege()).verlegt).toBe(1);
     const [nachher] = await auswaertsTermine();
     expect(nachher.start.getTime()).toBe(neu.getTime());
-    expect(await testDb.select().from(schema.terminZuordnungen).where(eq(schema.terminZuordnungen.terminId, t.id))).toHaveLength(0);
+    expect(await testDb.select().from(schema.terminZuordnungen).where(eq(schema.terminZuordnungen.terminId, t.id))).toHaveLength(2);
     expect(mailSpy).toHaveBeenCalledTimes(1);
     expect(String(mailSpy.mock.calls[0][2])).toContain("Fahrer");
   });

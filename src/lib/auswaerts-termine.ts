@@ -9,7 +9,7 @@ import { entscheideAuswaerts, type AuswaertsSpiel } from "./auswaerts-regeln";
 import { kategorieText } from "./hallenplan-abgleich";
 import { baueMannschaftsAufloeser } from "./nuliga/mannschaften-anlegen";
 import { formatDatumZeit, parseBerlinDatumZeit } from "./format";
-import { zuordnungEntferntInhalt, zuordnungEntferntWegenVerlegungInhalt } from "./zuordnung";
+import { zuordnungEntferntInhalt, einteilungBeiVerlegungInhalt } from "./zuordnung";
 import { emailAlsHtml, emailAlsText, type EmailInhalt } from "./email-layout";
 import { sendMail } from "./mailer";
 
@@ -19,9 +19,7 @@ import { sendMail } from "./mailer";
 //
 // - Angelegt wird ein künftiges Auswärtsspiel einer eigenen Mannschaft nur, wenn mindestens ein aktiver eigener Dienst dafür gilt
 //   (icsUid "liga:<spielId>" wie bei der Liga-Übernahme, nie doppelt).
-// - Verlegung: neue Zeit/Halle, die Einteilungen der eigenen Dienste entfallen und die Personen mit Login werden informiert
-//   (Entscheidung des Betreibers: Fahrer bleiben bei einer Verlegung NICHT eingetragen).
-// - Absage (oder Spiel nicht mehr in den Liga-Daten): Personen werden informiert, der Termin entfällt.
+// - Verlegung erhält die Besetzung. Nur ausdrücklich abgesagte Spiele entfallen.
 // - Nur andere Halle: Ort wird still angepasst, Einteilungen bleiben. Ergebnis wird still übernommen.
 // - Gilt kein Dienst mehr (Dienst gelöscht/deaktiviert, Auswärtsspiele abgewählt), werden künftige Auswärts-Termine OHNE Einteilung
 //   entfernt; mit Einteilung bleiben sie, bis der Dienstwart sie austrägt.
@@ -136,6 +134,7 @@ export async function pflegeAuswaertsTermine(vereinId: string, jetzt = new Date(
           toreGast: s.ergebnisBestaetigt ? s.toreGast : null,
         }
       : null;
+    if (!spiel) continue; // Fehlende Quelldaten sind keine bestätigte Absage.
     const e = entscheideAuswaerts(t, spiel, jetzt);
     const eingeteilt = zuordnungenJe.get(t.id) ?? [];
     const mitLogin = eingeteilt.filter((z): z is Betroffen & { terminId: string; userId: string } => !!z.userId);
@@ -150,7 +149,6 @@ export async function pflegeAuswaertsTermine(vereinId: string, jetzt = new Date(
       const neu = { start: e.start, ort: e.ort ?? t.ort, beschreibung: t.beschreibung };
       await withTenant(vereinId, async (tx) => {
         await tx.update(termine).set({ start: neu.start, ort: neu.ort }).where(and(eq(termine.id, t.id), eq(termine.vereinId, vereinId)));
-        await tx.delete(terminZuordnungen).where(eq(terminZuordnungen.terminId, t.id));
       });
       if (mitLogin.length || hatTrainer(t.mannschaftId)) mails.push({ betroffen: mitLogin, art: "verlegt", mannschaftId: t.mannschaftId, alt: t.start, termin: neu });
       ergebnis.verlegt++;
@@ -169,8 +167,8 @@ export async function pflegeAuswaertsTermine(vereinId: string, jetzt = new Date(
       );
       ergebnis.ergebnisse++;
     }
-    // Kein Dienst gilt mehr: künftige, leere Termine entfernen (verlegte haben jetzt ebenfalls keine Einteilung mehr).
-    const leer = e.aktion === "verlegen" || eingeteilt.length === 0;
+    // Kein Dienst gilt mehr: künftige, leere Termine entfernen.
+    const leer = eingeteilt.length === 0;
     const start = e.aktion === "verlegen" && e.start ? e.start : t.start;
     if (leer && start.getTime() > jetzt.getTime() && !wirdGebraucht(t.mannschaftId)) {
       await withTenant(vereinId, (tx) => tx.delete(termine).where(and(eq(termine.id, t.id), eq(termine.vereinId, vereinId))));
@@ -237,13 +235,13 @@ export async function pflegeAuswaertsTermine(vereinId: string, jetzt = new Date(
         const dienst = (b.dienstArtId && namen.get(b.dienstArtId)) || "Helfer";
         const inhalt: EmailInhalt =
           m.art === "verlegt"
-            ? { vereinName: verein.name, ...zuordnungEntferntWegenVerlegungInhalt(dienst, m.termin) }
+            ? { vereinName: verein.name, ...einteilungBeiVerlegungInhalt(dienst, m.termin) }
             : {
                 vereinName: verein.name,
                 ...zuordnungEntferntInhalt(dienst, m.termin),
                 ueberschrift: `Das Auswärtsspiel wurde abgesagt — deine Einteilung als ${dienst} entfällt.`,
               };
-        const betreff = m.art === "verlegt" ? "Auswärtsspiel verlegt — deine Einteilung wurde entfernt" : "Auswärtsspiel abgesagt";
+        const betreff = m.art === "verlegt" ? "Auswärtsspiel verlegt – bitte neuen Termin prüfen" : "Auswärtsspiel abgesagt";
         try {
           await sendMail(person.email, betreff, emailAlsText(inhalt), emailAlsHtml(inhalt));
         } catch (err) {
