@@ -3,7 +3,6 @@ import { and, asc, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import { withTenant } from "@/db";
 import {
   funktionstraegerRollen,
-  funktionstraegerTypEnum,
   termine,
   terminZuordnungen,
   users,
@@ -265,73 +264,6 @@ export async function sendeMailAnAlle(
       console.error(`${fehlerKontext}:`, err);
     }
   }
-}
-
-// Wer die bei einer öffentlichen Selbsteintragung (ordner-eintragen/
-// zeitnehmer-eintragen) eingegebene Person letztlich IST, für den Rest der
-// jeweiligen Aktion einheitlich behandelt — "userId" entweder aus einem
-// Namensabgleich-Treffer (siehe findeNamensVorschlag) oder, wenn eine
-// E-Mail angegeben wurde, aus einem definitiv aufgelösten Konto (siehe
-// loeseIdentitaetPerEmailAuf unten); "extern" ist der Fallback ohne
-// Konto/E-Mail.
-export type SelbstEintragenIdentitaet =
-  | { art: "userId"; userId: string; email: string }
-  | { art: "extern"; externerName: string; matchVorschlagUserId: string | null };
-
-// Löst die E-Mail-Variante der Identität bei einer öffentlichen
-// Selbsteintragung auf: bestehendes Konto (im eigenen Verein) wiederverwenden
-// oder neu anlegen, dann die Rolle anlegen bzw. aktivieren — SOFORT aktiv
-// (Entscheidung Betreiber 20.10.2026, wie bei der eingeloggten Eintragung);
-// der Wart bekommt eine Info-Mail und kann bei einer Fremdeintragung die
-// Person ansprechen oder in /admin/funktionstraeger löschen.
-// warNeuRegistriert = true, wenn die Rolle dabei neu angelegt oder von inaktiv
-// auf aktiv gesetzt wurde (nicht bei einer schon aktiven Rolle) — steuert
-// die Benachrichtigung an den zuständigen Wart.
-export async function loeseIdentitaetPerEmailAuf(
-  vereinId: string,
-  email: string,
-  name: string,
-  rolle: (typeof funktionstraegerTypEnum.enumValues)[number]
-): Promise<{ identitaet: SelbstEintragenIdentitaet; warNeuRegistriert: boolean }> {
-  return withTenant(vereinId, async (tx) => {
-    let user = await tx.query.users.findFirst({ where: eq(users.email, email) });
-    if (user && user.vereinId !== vereinId) {
-      throw new Error(
-        "Diese E-Mail-Adresse ist bereits einem anderen Verein zugeordnet."
-      );
-    }
-    if (!user) {
-      [user] = await tx
-        .insert(users)
-        .values({ email, name, vereinId })
-        .returning();
-    }
-
-    const vorhandeneRolle = await tx.query.funktionstraegerRollen.findFirst({
-      where: and(
-        eq(funktionstraegerRollen.userId, user.id),
-        eq(funktionstraegerRollen.typ, rolle)
-      ),
-    });
-    let warNeuRegistriert = false;
-    if (!vorhandeneRolle) {
-      await tx
-        .insert(funktionstraegerRollen)
-        .values({ userId: user.id, typ: rolle, aktiv: true });
-      warNeuRegistriert = true;
-    } else if (!vorhandeneRolle.aktiv) {
-      await tx
-        .update(funktionstraegerRollen)
-        .set({ aktiv: true })
-        .where(eq(funktionstraegerRollen.id, vorhandeneRolle.id));
-      warNeuRegistriert = true;
-    }
-
-    return {
-      identitaet: { art: "userId" as const, userId: user.id, email: user.email },
-      warNeuRegistriert,
-    };
-  });
 }
 
 // Prüft die Besetzungs-Obergrenze, BEVOR eine weitere Person eingetragen

@@ -9,7 +9,6 @@ import { schreibeProtokoll } from "./treuhand";
 import { holeNuligaSeiteMitKontext } from "./nuliga/client";
 import { baueNuligaUrl } from "./nuliga/verbaende";
 import { parseVereinsInfo } from "./nuliga/parsers/vereinsinfo";
-import { speichereStammdaten } from "./nuliga/stammdaten";
 import { sendMail } from "./mailer";
 import { emailAlsHtml, emailAlsText } from "./email-layout";
 import { outreachInhalt } from "./outreach-mail";
@@ -641,7 +640,7 @@ export async function fuehreOutreachFollowupAus(): Promise<OutreachFollowupErgeb
 
       ergebnis.versendet++;
       ergebnis.details.push({ name: v.name, email: k.email!, status: "gesendet" });
-    } catch (err) {
+    } catch {
       ergebnis.fehler++;
       ergebnis.details.push({
         name: "",

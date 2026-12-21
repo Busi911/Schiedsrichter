@@ -60,7 +60,7 @@ export async function scrapeImpressum(website: string): Promise<ImpressumErgebni
   //    haben die Kontakt-E-Mail direkt auf der Startseite im Footer.
   try {
     const html = await ladeSeite(url.toString());
-    const gefunden = extrahiereEmail(html, url.hostname);
+    const gefunden = extrahiereEmail(html);
     if (gefunden) {
       return { email: gefunden, quelle: "homepage", website: website, fehler: null };
     }
@@ -73,7 +73,7 @@ export async function scrapeImpressum(website: string): Promise<ImpressumErgebni
     const versuchsUrl = new URL(pfad, url).toString();
     try {
       const html = await ladeSeite(versuchsUrl);
-      const gefunden = extrahiereEmail(html, url.hostname);
+      const gefunden = extrahiereEmail(html);
       if (gefunden) {
         const quelle: ImpressumErgebnis["quelle"] =
           pfad.startsWith("/impressum") ? "impressum" :
@@ -129,12 +129,12 @@ async function ladeSeite(url: string): Promise<string> {
   }
 }
 
-function extrahiereEmail(html: string, hostname: string): string | null {
+function extrahiereEmail(html: string): string | null {
   // mailto:-Links zuerst (höhere Qualität — vom Autor bewusst verlinkt).
   const mailtoMatches = [...html.matchAll(/mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/gi)];
   for (const m of mailtoMatches) {
     const addr = m[1].toLowerCase().trim();
-    if (istGueltig(addr, hostname)) return addr;
+    if (istGueltig(addr)) return addr;
   }
 
   // Nackte E-Mail-Adressen im Text.
@@ -144,7 +144,7 @@ function extrahiereEmail(html: string, hostname: string): string | null {
     const haeufigkeit = new Map<string, number>();
     for (const t of treffer) {
       const addr = t.toLowerCase().trim();
-      if (istGueltig(addr, hostname)) {
+      if (istGueltig(addr)) {
         haeufigkeit.set(addr, (haeufigkeit.get(addr) ?? 0) + 1);
       }
     }
@@ -157,7 +157,7 @@ function extrahiereEmail(html: string, hostname: string): string | null {
   return null;
 }
 
-function istGueltig(addr: string, hostname: string): boolean {
+function istGueltig(addr: string): boolean {
   const [local, domain] = addr.split("@");
   if (!local || !domain) return false;
   // Domain-Blacklist.

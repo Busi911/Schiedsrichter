@@ -245,7 +245,10 @@ export function kombiniereSchiedsrichterZuordnungen(
   const gefiltert = schiedsrichterIdFilter
     ? ergebnis.filter((t) => t.schiedsrichterIds.includes(schiedsrichterIdFilter))
     : ergebnis;
-  return gefiltert.map(({ schiedsrichterIds, ...rest }) => rest);
+  return gefiltert.map(({ schiedsrichterIds, ...rest }) => {
+    void schiedsrichterIds;
+    return rest;
+  });
 }
 
 export async function holeTermineFuerAuswertung(

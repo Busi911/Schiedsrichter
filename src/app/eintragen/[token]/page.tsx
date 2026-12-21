@@ -66,9 +66,9 @@ export default async function EintragenPage({
   const { alleMannschaften, termine, eigeneGruppen, anstehendeAnzahl } = await ladeEintragungsTermine(verein, aktiv);
   const rollenGruppen = rollenGruppenFuer(aktiv, eigeneGruppen);
   const vereinsLogo = await holeVereinsLogoInfo(verein.id);
-  // Fahrgemeinschaft: freie Mitfahrplätze (nur mit dem Link für eigene Dienste), siehe lib/mitfahren.ts.
+  // Fahrgemeinschaft: freie Mitfahrplätze (nur bei aktivierten eigenen Diensten), siehe lib/mitfahren.ts.
   const mitfahrAngebote = aktiv.eigene
-    ? (await ladeMitfahrAngebote(verein.id)).filter((a) => !mannschaftFilter || a.mannschaftId === mannschaftFilter)
+    ? (await ladeMitfahrAngebote(verein.id, !!eingeloggtePerson)).filter((a) => !mannschaftFilter || a.mannschaftId === mannschaftFilter)
     : [];
 
   // Nur Mannschaften als Filter anbieten, die auch mindestens einen eintragbaren Termin haben.
@@ -180,7 +180,6 @@ export default async function EintragenPage({
           fokusTerminId={fokusTerminId}
           fokusDienst={fokusDienst}
           eingeloggtAls={eingeloggtePerson?.name}
-          zeigeEmailFeld={!eingeloggtePerson && !verein.istDemo}
         />
       )}
     </>
@@ -216,12 +215,12 @@ export default async function EintragenPage({
           </p>
           {mitgefahren && (
             <Alert>
-              <AlertDescription>{mitgefahren} ist eingetragen. Gute Fahrt!</AlertDescription>
+              <AlertDescription>Dein Platz ist gebucht. Gute Fahrt!</AlertDescription>
             </Alert>
           )}
           {mitfahrfehler && (
             <Alert variant="destructive">
-              <AlertDescription>{mitfahrfehler}</AlertDescription>
+              <AlertDescription>Die Buchung ist fehlgeschlagen. Prüfe den Namen und die freien Plätze.</AlertDescription>
             </Alert>
           )}
           {mitfahrAngebote.length === 0 ? (

@@ -37,10 +37,9 @@ vi.mock("@/db", () => ({
 vi.mock("@/db/admin", () => ({ adminDb: { query: { vereine: { findFirst: async () => vereinZuToken } } } }));
 vi.mock("@/lib/mailer", () => ({ sendMail: (...a: unknown[]) => mailSpy(...a) }));
 vi.mock("@/lib/session", () => ({ requireSession: async () => ({ user: { id: "u1", vereinId: sessionVereinId } }) }));
-const loeseSpy = vi.fn();
 vi.mock("@/lib/zuordnung", async () => {
   const echt = await vi.importActual<typeof import("@/lib/zuordnung")>("@/lib/zuordnung");
-  return { ...echt, sendeMailAnAlle: (...a: unknown[]) => alleSpy(...a), loeseIdentitaetPerEmailAuf: (...a: unknown[]) => loeseSpy(...a) };
+  return { ...echt, sendeMailAnAlle: (...a: unknown[]) => alleSpy(...a) };
 });
 
 let currentTerminIndex = 0;
@@ -83,7 +82,6 @@ beforeEach(() => {
   sessionVereinId = "v1";
   mailSpy.mockReset();
   alleSpy.mockReset();
-  loeseSpy.mockReset();
 });
 
 describe("selbstEintragenMehrfachOeffentlich", () => {
@@ -112,23 +110,24 @@ describe("selbstEintragenMehrfachOeffentlich", () => {
   it("im Demo-Verein wird eine E-Mail ignoriert (keine fremden Konten, keine Auskunft über registrierte Adressen)", async () => {
     vereinZuToken = { id: "v1", name: "Demo", istDemo: true };
     const r = await selbstEintragenMehrfachOeffentlich(bereich(), formular({ ...basis, email: "irgendwer@example.test" }));
-    expect(loeseSpy).not.toHaveBeenCalled();
+    expect(rollenInserts).toHaveLength(0);
+    expect(mailSpy).not.toHaveBeenCalled();
     expect(r.eingetragen).toBe(1);
   });
 
-  it("außerhalb der Demo wird die E-Mail zur Identitätsauflösung verwendet", async () => {
-    loeseSpy.mockResolvedValue({ identitaet: { art: "userId", userId: "u-neu", email: "neu@example.test" }, warNeuRegistriert: false });
+  it("verknüpft keine ungeprüfte E-Mail mit einem Konto", async () => {
     await selbstEintragenMehrfachOeffentlich(bereich(), formular({ ...basis, email: "Neu@Example.test" }));
-    expect(loeseSpy).toHaveBeenCalledWith("v1", "neu@example.test", "Anna Beispiel", "zeitnehmer");
+    expect(rollenInserts).toHaveLength(0);
+    expect(mailSpy).not.toHaveBeenCalled();
+    expect(inserts[0].userId).toBeNull();
   });
 
-  it("ordnet bei exaktem Namenstreffer der Person zu und informiert sie in EINER Mail", async () => {
+  it("merkt auch exakte Namen nur zur Bestätigung vor", async () => {
     const r = await selbstEintragenMehrfachOeffentlich(bereich(), formular({ ...basis, terminIds: ["t1", "t2"] }));
     expect(r).toMatchObject({ eingetragen: 2, gesamt: 2, fehler: null });
     expect(inserts).toHaveLength(2);
-    expect(inserts[0]).toMatchObject({ userId: "u-anna", externerName: null, funktionstraegerTyp: "zeitnehmer", quelle: "selbst_eingetragen_oeffentlich" });
-    expect(mailSpy).toHaveBeenCalledTimes(1);
-    expect(mailSpy.mock.calls[0][0]).toBe("anna@example.test");
+    expect(inserts[0]).toMatchObject({ userId: null, matchVorschlagUserId: "u-anna", externerName: "Anna Beispiel", funktionstraegerTyp: "zeitnehmer", quelle: "selbst_eingetragen_oeffentlich" });
+    expect(mailSpy).not.toHaveBeenCalled();
   });
 
   it("trägt einen unbekannten Namen als externe Person ein (zur Bestätigung durch den Wart), ohne Mail", async () => {
@@ -186,6 +185,13 @@ describe("selbstEintragenMehrfachEingeloggt", () => {
     const r = await selbstEintragenMehrfachEingeloggt(bereich(), formular(basis));
     expect(r.fehler).toBe("Ungültiger Link oder falscher Verein.");
     expect(inserts).toHaveLength(0);
+    expect(rollenInserts).toHaveLength(0);
+  });
+
+  it("aktiviert bei vollständig fehlgeschlagener Eintragung keine Rolle", async () => {
+    const b = bereich({ pruefeBesetzung: async () => { throw new Error("Voll"); } });
+    const r = await selbstEintragenMehrfachEingeloggt(b, formular(basis));
+    expect(r.eingetragen).toBe(0);
     expect(rollenInserts).toHaveLength(0);
   });
 

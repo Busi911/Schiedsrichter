@@ -22,7 +22,7 @@ export type MitfahrAngebot = {
   fahrten: { zuordnungId: string; fahrer: string; frei: number; hinweis: string | null }[];
 };
 
-export async function ladeMitfahrAngebote(vereinId: string): Promise<MitfahrAngebot[]> {
+export async function ladeMitfahrAngebote(vereinId: string, angemeldet = false): Promise<MitfahrAngebot[]> {
   return withTenant(vereinId, async (tx) => {
     const zeilen = await tx
       .select({
@@ -79,7 +79,7 @@ export async function ladeMitfahrAngebote(vereinId: string): Promise<MitfahrAnge
         mannschaftLabel: formatMannschaft(z),
         fahrten: [],
       };
-      angebot.fahrten.push({ zuordnungId: z.zuordnungId, fahrer: z.name ?? z.externerName ?? "Fahrer", frei, hinweis: z.hinweis });
+      angebot.fahrten.push({ zuordnungId: z.zuordnungId, fahrer: angemeldet ? (z.name ?? z.externerName ?? "Fahrer") : `Fahrt ${angebot.fahrten.length + 1}`, frei, hinweis: angemeldet ? z.hinweis : null });
       proTermin.set(z.terminId, angebot);
     }
     return [...proTermin.values()];
@@ -110,7 +110,7 @@ export async function mitfahrenEintragen(vereinId: string, zuordnungId: string, 
           eq(dienstArten.aktiv, true),
           gte(termine.start, new Date())
         )
-      );
+      ).for("update", { of: terminZuordnungen });
     if (!fahrt) return { fehler: "Diese Fahrt gibt es nicht (mehr)." };
     const vorhandene = await tx
       .select({ name: fahrtMitfahrer.name })

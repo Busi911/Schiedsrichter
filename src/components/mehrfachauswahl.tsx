@@ -61,15 +61,12 @@ export type MehrfachEintragErgebnis = {
 // 2. beliebig viele Termine antippen; gibt es in der Gruppe mehrere Aufgaben (Zeitnehmer/Sekretär), wählt man sie je Termin. Unten klebt nur eine
 // schmale Leiste mit Anzahl und Eintragen-Button. Genutzt von /eintragen/[token] (alle von den Warten freigeschalteten Gruppen).
 //
-// Absenden: pro gewähltem Termin ein Feld "auswahl" = "terminId|rolle". Drei Varianten, gesteuert über eingeloggtAls/zeigeEmailFeld: anonym per
-// Name, anonym per Name+E-Mail (legt bei Bedarf ein zunächst inaktives Konto an), oder mit erkannter Session (Name/E-Mail ausgeblendet).
 export function TerminMehrfachAuswahl({
   token,
   termine,
   rollenGruppen: alleGruppen,
   submitAction,
   eingeloggtAls,
-  zeigeEmailFeld,
   fokusTerminId,
   fokusDienst,
 }: {
@@ -82,9 +79,6 @@ export function TerminMehrfachAuswahl({
   submitAction: (formData: FormData) => Promise<MehrfachEintragErgebnis>;
   // Gesetzt, wenn die Seite eine passende, eingeloggte Session erkannt hat — blendet Name/E-Mail komplett aus.
   eingeloggtAls?: string;
-  // Zusätzliches, OPTIONALES E-Mail-Feld im anonymen Formular — wird eine E-Mail angegeben, legt die Aktion dafür direkt ein Konto
-  // (+ sofort aktive Rolle, der Wart wird per Mail informiert) an. Nur relevant, wenn eingeloggtAls NICHT gesetzt ist.
-  zeigeEmailFeld?: boolean;
 }) {
   // Nur Gruppen anbieten, für die es überhaupt einen anstehenden Termin mit Bedarf gibt (z.B. kein "Ordner", wenn nirgends Ordner gebraucht
   // werden). Gibt es gar keine, bleiben alle stehen — dann erklärt die Meldung unten, dass es keine Termine mit Bedarf gibt.
@@ -103,7 +97,6 @@ export function TerminMehrfachAuswahl({
     fokus && fokusRolle ? new Map([[fokus.id, fokusRolle]]) : new Map()
   );
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
   // Nur eine Gruppe zur Wahl: gleich gewählt. Sonst muss man sie bewusst wählen (nicht raten, welche gemeint ist).
   const [gruppeId, setGruppeId] = useState(fokusGruppe?.id ?? (rollenGruppen.length === 1 ? rollenGruppen[0].id : ""));
   const gruppe = rollenGruppen.find((g) => g.id === gruppeId);
@@ -200,12 +193,6 @@ export function TerminMehrfachAuswahl({
                   : `${status.eingetragen} von ${status.gesamt} Terminen eingetragen.`}{" "}
                 {zuletztEingetragen ? `Eingetragen als: ${zuletztEingetragen}. ` : ""}Danke! Die Einträge stehen jetzt an den Terminen.
               </p>
-              {!eingeloggtAls && !email.trim() && (
-                <p className="mt-1 font-normal">
-                  Tipp: Mit einer E-Mail-Adresse bekommt ihr beim nächsten Mal einen eigenen Zugang — dann seht ihr eure Einsätze im Kalender und werdet
-                  erinnert.
-                </p>
-              )}
             </AlertDescription>
           </Alert>
         )}
@@ -256,24 +243,6 @@ export function TerminMehrfachAuswahl({
                   className="h-12 px-3"
                 />
               </div>
-              {zeigeEmailFeld && (
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="eintragen-email" className="text-base">
-                    E-Mail (empfohlen)
-                  </Label>
-                  <Input
-                    id="eintragen-email"
-                    name="email"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@verein.de"
-                    autoComplete="email"
-                    className="h-12 px-3"
-                  />
-                  <p className="text-sm text-muted-foreground">Damit bekommt ihr einen eigenen Zugang: Einsätze im Kalender, Erinnerungen, nächstes Mal ohne Tippen.</p>
-                </div>
-              )}
             </div>
           )}
           {gruppe?.plaetzeAbfragen && (

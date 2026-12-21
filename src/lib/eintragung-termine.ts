@@ -2,7 +2,7 @@ import "server-only";
 import { and, count, eq, gte, inArray } from "drizzle-orm";
 import { withTenant } from "@/db";
 import type { RollenGruppe } from "@/components/mehrfachauswahl";
-import { fahrtMitfahrer, mannschaften, termine, terminZuordnungen, users, type vereine } from "@/db/schema";
+import { fahrtMitfahrer, mannschaften, termine, terminZuordnungen, type vereine } from "@/db/schema";
 import { berechneBesetzung } from "@/lib/besetzung";
 import { bedarfFuer, mannschaftBedarfDeaktiviertFuer, bedarfOverrideFuer } from "@/lib/dienste";
 import { formatDatumZeit, formatWochentagDatum } from "@/lib/format";
@@ -104,13 +104,10 @@ export async function ladeEintragungsTermine(verein: Verein, aktiv: EintragungAk
               id: terminZuordnungen.id,
               terminId: terminZuordnungen.terminId,
               funktionstraegerTyp: terminZuordnungen.funktionstraegerTyp,
-              name: users.name,
-              externerName: terminZuordnungen.externerName,
               dienstArtId: terminZuordnungen.dienstArtId,
               plaetze: terminZuordnungen.plaetze,
             })
             .from(terminZuordnungen)
-            .leftJoin(users, eq(terminZuordnungen.userId, users.id))
             // Nur die hier angebotenen Rollen — sonst würden z.B. Schiedsrichter-Zuordnungen desselben Termins fälschlich gelabelt mitgeladen.
             .where(and(inArray(terminZuordnungen.terminId, terminIds), inArray(terminZuordnungen.funktionstraegerTyp, rollenFilter)))
         : [];
@@ -203,7 +200,7 @@ export async function ladeEintragungsTermine(verein: Verein, aktiv: EintragungAk
         eintragbar: offeneRollen.length > 0,
         rollenMitBedarf,
         offeneRollen,
-        zuordnungen: eigeneZuordnungen.map((z) => ({ id: z.id, label: `${rollenLabel(z.funktionstraegerTyp, z.dienstArtId)}: ${z.name ?? z.externerName ?? "—"}${fahrtZusatz(z)}` })),
+        zuordnungen: eigeneZuordnungen.map((z) => ({ id: z.id, label: `${rollenLabel(z.funktionstraegerTyp, z.dienstArtId)}: besetzt${fahrtZusatz(z)}` })),
       });
     }
     return { alleMannschaften, termine: ergebnis, eigeneGruppen, anstehendeAnzahl: relevante.length };

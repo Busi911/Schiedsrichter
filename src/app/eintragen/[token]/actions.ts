@@ -24,10 +24,9 @@ import {
 const TOKEN_FORMAT = /^[A-Za-z0-9_-]+$/;
 
 // EINE Absende-Aktion für die gemeinsame Eintragungsseite: die Auswahl ("terminId|rolle") wird nach Rolle gruppiert und je Gruppe an die
-// bestehende, ausführlich begründete Logik (Namensabgleich, Konto per E-Mail, Bestätigungs-Mails, Bedarfsprüfung) der beiden früheren
+// bestehende, ausführlich begründete Logik (Namensvorschläge, Bestätigungs-Mails, Bedarfsprüfung) der beiden früheren
 // Seiten übergeben — jeweils mit dem Token DIESER Gruppe (das Token der Wart-Freischaltung ist die Berechtigung). Ob die Person eingeloggt
-// ist, entscheidet der Server aus der Session (nicht der Client). Die Gruppen laufen nacheinander, damit ein dabei angelegtes Konto
-// beim zweiten Durchlauf schon gefunden wird.
+// ist, entscheidet der Server aus der Session (nicht der Client).
 export async function eintragenMehrfach(formData: FormData): Promise<MehrfachEintragErgebnis> {
   const token = formData.get("token");
   if (typeof token !== "string" || !TOKEN_FORMAT.test(token)) return { eingetragen: 0, gesamt: 0, fehler: "Ungültiger Link." };
@@ -65,13 +64,11 @@ export async function eintragenMehrfach(formData: FormData): Promise<MehrfachEin
         continue;
       }
       const name = formData.get("name");
-      const email = formData.get("email");
       const ergebnis = await eigeneDiensteSelbstEintragen({
         vereinId: verein.id,
         dienstArtId,
         terminIds,
         name: typeof name === "string" ? name : "",
-        email: typeof email === "string" ? email : "",
         eingeloggtUserId: eingeloggt ? session!.user.id : null,
         plaetze: typeof formData.get("plaetze") === "string" ? (formData.get("plaetze") as string) : "",
         fahrtHinweis: typeof formData.get("fahrtHinweis") === "string" ? (formData.get("fahrtHinweis") as string) : "",
@@ -90,10 +87,8 @@ export async function eintragenMehrfach(formData: FormData): Promise<MehrfachEin
     const fd = new FormData();
     fd.set("token", gruppenToken);
     fd.set("rolle", rolle);
-    for (const feld of ["name", "email"]) {
-      const wert = formData.get(feld);
-      if (typeof wert === "string") fd.set(feld, wert);
-    }
+    const name = formData.get("name");
+    if (typeof name === "string") fd.set("name", name);
     for (const id of terminIds) fd.append("terminIds", id);
     const aktion = istZeitnehmer
       ? eingeloggt
@@ -143,10 +138,17 @@ export async function mitfahren(formData: FormData) {
   const zuordnungId = formData.get("zuordnungId");
   const name = formData.get("name");
   if (typeof token !== "string" || !TOKEN_FORMAT.test(token) || typeof zuordnungId !== "string") redirect("/");
-  const verein = await adminDb.query.vereine.findFirst({ where: eq(vereine.diensteSelbstanmeldungToken, token), columns: { id: true } });
-  if (!verein) redirect(`/eintragen/${token}`);
+  const verein = await adminDb.query.vereine.findFirst({
+    where: or(
+      eq(vereine.zeitnehmerSelbstanmeldungToken, token),
+      eq(vereine.ordnerSelbstanmeldungToken, token),
+      eq(vereine.diensteSelbstanmeldungToken, token)
+    ),
+    columns: { id: true, diensteSelbstanmeldungToken: true },
+  });
+  if (!verein?.diensteSelbstanmeldungToken) redirect(`/eintragen/${token}?mitfahrfehler=1#mitfahren`);
   const fehler = await mitfahrenEintragen(verein.id, zuordnungId, typeof name === "string" ? name : "");
   revalidatePath(`/eintragen/${token}`);
-  const param = fehler ? `mitfahrfehler=${encodeURIComponent(fehler)}` : `mitgefahren=${encodeURIComponent(typeof name === "string" ? name.trim() : "")}`;
+  const param = fehler ? "mitfahrfehler=1" : "mitgefahren=1";
   redirect(`/eintragen/${token}?${param}#mitfahren`);
 }

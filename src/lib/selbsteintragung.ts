@@ -5,17 +5,12 @@ import { adminDb } from "@/db/admin";
 import { withTenant } from "@/db";
 import { funktionstraegerRollen, termine, terminZuordnungen, vereine } from "@/db/schema";
 import {
-  loeseIdentitaetPerEmailAuf,
-  mehrfachZuordnungsMailInhalt,
   neueSelbstregistrierungInhalt,
   sendeMailAnAlle,
-  type SelbstEintragenIdentitaet,
   zuordnungFehlgeschlagenInhalt,
 } from "@/lib/zuordnung";
 import { findeNamensVorschlag } from "@/lib/namens-abgleich";
 import { requireSession } from "@/lib/session";
-import { sendMail } from "@/lib/mailer";
-import { terminMailHtml, terminMailText } from "@/lib/termin-mail";
 import { appUrl } from "@/lib/app-url";
 import { formatDatumZeit } from "@/lib/format";
 import type { MehrfachEintragErgebnis } from "@/components/mehrfachauswahl";
@@ -53,7 +48,6 @@ export async function selbstEintragenMehrfachOeffentlich(
   const token = formData.get("token");
   const terminIds = formData.getAll("terminIds").filter((v): v is string => typeof v === "string" && !!v);
   const name = formData.get("name");
-  const emailRoh = formData.get("email");
   const rolleRoh = formData.get("rolle");
 
   if (typeof token !== "string" || !token) return ergebnisFehler(0, "Ungültiger Link.");
@@ -64,36 +58,14 @@ export async function selbstEintragenMehrfachOeffentlich(
   }
   const rolle = rolleRoh;
   const eingegebenerName = name.trim();
-  let eingegebeneEmail = typeof emailRoh === "string" ? emailRoh.trim().toLowerCase() : "";
 
   // Bewusst adminDb nur für den Token-Lookup (keine Session/vereinId vorhanden), danach ausschließlich withTenant.
   const verein = await adminDb.query.vereine.findFirst({ where: eq(b.tokenSpalte, token) });
   if (!verein) return ergebnisFehler(terminIds.length, "Ungültiger oder nicht mehr aktiver Link.");
-  // Der Link des öffentlichen Demo-Vereins ist öffentlich: eine E-Mail würde hier sonst Konten mit fremden Adressen anlegen und über die Meldung "bereits
-  // einem anderen Verein zugeordnet" verraten, welche Adressen bei uns registriert sind. In der Demo zählt deshalb nur der Name.
-  if (verein.istDemo) eingegebeneEmail = "";
-
-  let identitaet: SelbstEintragenIdentitaet;
-  let warNeuRegistriert = false;
-  if (eingegebeneEmail) {
-    try {
-      ({ identitaet, warNeuRegistriert } = await loeseIdentitaetPerEmailAuf(
-        verein.id,
-        eingegebeneEmail,
-        eingegebenerName,
-        rolle as Parameters<typeof loeseIdentitaetPerEmailAuf>[3]
-      ));
-    } catch (err) {
-      return ergebnisFehler(terminIds.length, err instanceof Error ? err.message : "Registrierung fehlgeschlagen.");
-    }
-  } else {
-    // AUSSERHALB der Transaktionen geladen, da die Kandidatenabfrage selbst withTenant nutzt (keine verschachtelten Transaktionen).
-    const kandidaten = (await b.holeKandidaten(verein.id)).filter((k) => k.rollen.includes(rolle));
-    const { exakt, vorschlag } = findeNamensVorschlag(eingegebenerName, kandidaten);
-    identitaet = exakt
-      ? { art: "userId", userId: exakt.userId, email: kandidaten.find((k) => k.userId === exakt.userId)?.email ?? "" }
-      : { art: "extern", externerName: eingegebenerName, matchVorschlagUserId: vorschlag?.userId ?? null };
-  }
+  // Gastangaben sind kein Identitätsnachweis. Nur ein Vorschlag für die manuelle Prüfung.
+  const kandidaten = (await b.holeKandidaten(verein.id)).filter((k) => k.rollen.includes(rolle));
+  const { exakt, vorschlag } = findeNamensVorschlag(eingegebenerName, kandidaten);
+  const matchVorschlagUserId = exakt?.userId ?? vorschlag?.userId ?? null;
 
   const eingetrageneTermine: { start: Date; ort: string | null; beschreibung: string | null }[] = [];
   const fehler: string[] = [];
@@ -113,7 +85,7 @@ export async function selbstEintragenMehrfachOeffentlich(
           ({ warnung } = await b.pruefeDoppelrolle(
             tx,
             terminId,
-            identitaet.art === "userId" ? { userId: identitaet.userId } : { externerName: identitaet.externerName },
+            { externerName: eingegebenerName },
             rolle
           ));
         } catch (err) {
@@ -124,9 +96,9 @@ export async function selbstEintragenMehrfachOeffentlich(
 
         await tx.insert(terminZuordnungen).values({
           terminId,
-          userId: identitaet.art === "userId" ? identitaet.userId : null,
-          externerName: identitaet.art === "extern" ? identitaet.externerName : null,
-          matchVorschlagUserId: identitaet.art === "extern" ? identitaet.matchVorschlagUserId : null,
+          userId: null,
+          externerName: eingegebenerName,
+          matchVorschlagUserId,
           funktionstraegerTyp: rolle as typeof terminZuordnungen.$inferInsert.funktionstraegerTyp,
           quelle: "selbst_eingetragen_oeffentlich",
         });
@@ -136,36 +108,6 @@ export async function selbstEintragenMehrfachOeffentlich(
       if (termin) eingetrageneTermine.push(termin);
     } catch (err) {
       fehler.push(err instanceof Error ? err.message : "Unbekannter Fehler.");
-    }
-  }
-
-  // Hier hat möglicherweise eine ANDERE Person den Namen eingetragen — wie bei jeder Fremdzuordnung eine Benachrichtigung, gebündelt in EINER Mail.
-  if (identitaet.art === "userId" && identitaet.email && eingetrageneTermine.length > 0) {
-    const mailParams = { vereinName: verein.name, ...mehrfachZuordnungsMailInhalt(rolle, eingetrageneTermine) };
-    try {
-      await sendMail(identitaet.email, "Neue Termin-Zuordnungen", terminMailText(mailParams), terminMailHtml(mailParams));
-    } catch (err) {
-      console.error("Zuordnungs-Mail konnte nicht gesendet werden:", err);
-    }
-  }
-
-  if (warNeuRegistriert) {
-    const warte = await b.holeWarteEmails(verein.id);
-    if (warte.length > 0) {
-      const inhalt = {
-        vereinName: verein.name,
-        ...neueSelbstregistrierungInhalt(eingegebenerName, eingegebeneEmail, rolle, {
-          text: "Zur Funktionsträger-Verwaltung",
-          // ?suche füllt die Suche direkt mit der E-Mail, sonst müsste der Wart die neu registrierte Person erst suchen.
-          url: `${appUrl()}/admin/funktionstraeger?suche=${encodeURIComponent(eingegebeneEmail)}`,
-        }),
-      };
-      await sendeMailAnAlle(
-        warte,
-        "Neue Selbstregistrierung (Rolle aktiviert)",
-        inhalt,
-        `Registrierungs-Mail an ${b.wartLabel} konnte nicht gesendet werden`
-      );
     }
   }
 
@@ -222,28 +164,14 @@ export async function selbstEintragenMehrfachEingeloggt(
   const verein = await adminDb.query.vereine.findFirst({ where: eq(b.tokenSpalte, token) });
   if (!verein || verein.id !== vereinId) return ergebnisFehler(terminIds.length, "Ungültiger Link oder falscher Verein.");
 
-  const rolleNeuAktiviert = await withTenant(vereinId, async (tx) => {
-    const vorhandeneRolle = await tx.query.funktionstraegerRollen.findFirst({
-      where: and(eq(funktionstraegerRollen.userId, userId), eq(funktionstraegerRollen.typ, rolle)),
-    });
-    if (!vorhandeneRolle) {
-      await tx.insert(funktionstraegerRollen).values({ userId, typ: rolle, aktiv: true });
-      return true;
-    }
-    if (!vorhandeneRolle.aktiv) {
-      await tx.update(funktionstraegerRollen).set({ aktiv: true }).where(eq(funktionstraegerRollen.id, vorhandeneRolle.id));
-      return true;
-    }
-    return false;
-  });
-
+  let rolleNeuAktiviert = false;
   let eingetragen = 0;
   const fehler: string[] = [];
   const warnungen: string[] = [];
 
   for (const terminId of terminIds) {
     try {
-      await withTenant(vereinId, async (tx) => {
+      const aktiviert = await withTenant(vereinId, async (tx) => {
         const termin = await tx.query.termine.findFirst({
           where: and(eq(termine.id, terminId), eq(termine.vereinId, vereinId)),
         });
@@ -261,14 +189,28 @@ export async function selbstEintragenMehrfachEingeloggt(
 
         await tx.insert(terminZuordnungen).values({ terminId, userId, funktionstraegerTyp: rolle, quelle: "selbst_angemeldet" });
         if (warnung) warnungen.push(`${formatDatumZeit(termin.start)}: ${warnung}`);
+        if (eingetragen > 0) return false;
+        const vorhandeneRolle = await tx.query.funktionstraegerRollen.findFirst({
+          where: and(eq(funktionstraegerRollen.userId, userId), eq(funktionstraegerRollen.typ, rolle)),
+        });
+        if (!vorhandeneRolle) {
+          await tx.insert(funktionstraegerRollen).values({ userId, typ: rolle, aktiv: true });
+          return true;
+        }
+        if (!vorhandeneRolle.aktiv) {
+          await tx.update(funktionstraegerRollen).set({ aktiv: true }).where(eq(funktionstraegerRollen.id, vorhandeneRolle.id));
+          return true;
+        }
+        return false;
       });
+      rolleNeuAktiviert ||= aktiviert;
       eingetragen++;
     } catch (err) {
       fehler.push(err instanceof Error ? err.message : "Unbekannter Fehler.");
     }
   }
 
-  // Rolle neu angelegt oder aktiviert: der Wart wird informiert (wie bei der anonymen Eintragung mit E-Mail), eine schon aktive Rolle löst nichts aus.
+  // Rolle neu angelegt oder aktiviert: der Wart wird informiert, eine schon aktive Rolle löst nichts aus.
   if (rolleNeuAktiviert && eingetragen > 0) {
     const warte = await b.holeWarteEmails(vereinId);
     if (warte.length > 0) {
