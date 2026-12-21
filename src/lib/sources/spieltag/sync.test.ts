@@ -36,3 +36,8 @@ it("priorisiert den Nachholtermin, lässt die Lücke dazwischen frei", () => {
   expect(pruefe(jetzt)).toBeNull();
   expect(pruefe(new Date("2025-11-10T14:00Z"))).toBe("heiss");
 });
+
+it("beendet den kurzen Takt nach dem letzten Ergebnis auch am Spieltag", () => {
+  const meta = { erstes: "2025-10-04", letztes: "2025-10-04", begonnen: 3, beendet: 3, gesamt: 3 };
+  expect(rundeFaellig({ meta, letzterErfolgAm: new Date(+jetzt - 900_000) }, jetzt, false)).toBeNull();
+});

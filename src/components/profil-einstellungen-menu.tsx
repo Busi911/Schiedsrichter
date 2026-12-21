@@ -463,8 +463,8 @@ export function ProfilEinstellungenMenu({
 
               {letzterSyncAm && (
                 <p className="text-sm text-muted-foreground">
-                  Letzter Sync: {formatDateTime(letzterSyncAm)} (
-                  {letzterSyncStatus})
+                  Letzter Versuch: {formatDateTime(letzterSyncAm)} (
+                  {letzterSyncStatus === "fehler" ? "Fehler – Kalender möglicherweise veraltet" : letzterSyncStatus})
                 </p>
               )}
             </div>

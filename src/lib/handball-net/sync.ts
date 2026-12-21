@@ -252,7 +252,7 @@ export async function synchronisiereHandballNet(
       status,
       meldungen: meldungen.slice(0, 50),
     });
-    if (!unvollstaendig) {
+    if (status === "erfolgreich") {
       await db
         .update(ligaVereine)
         .set({ handballNetSynchronisiertAm: jetzt })

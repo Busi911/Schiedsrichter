@@ -311,7 +311,7 @@ export async function updateIcsFeedUrl(formData: FormData) {
       .values({ userId, icsFeedUrl: kalenderAdresse(icsFeedUrl) })
       .onConflictDoUpdate({
         target: schiedsrichterProfile.userId,
-        set: { icsFeedUrl: kalenderAdresse(icsFeedUrl) },
+        set: { icsFeedUrl: kalenderAdresse(icsFeedUrl), letzterSyncAm: null, letzterSyncStatus: "noch_nie" },
       })
   );
 

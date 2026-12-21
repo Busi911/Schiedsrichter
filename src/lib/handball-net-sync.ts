@@ -151,7 +151,8 @@ export async function synchronisiereAlleAktivenHandballNetMannschaften() {
   for (const [vereinId, liste] of nachVerein) {
     try {
       const ergebnis = await synchronisiereHandballNetMannschaften(vereinId, liste);
-      ergebnisse.push({ vereinId, status: "ok", ...ergebnis });
+      ergebnisse.push({ vereinId, status: ergebnis.abrufFehler.length || ergebnis.parseFehler.length
+        ? (ergebnis.diagnose.length ? "teilweise" : "fehler") : "ok", ...ergebnis });
 
       try {
         const verein = await adminDb.query.vereine.findFirst({

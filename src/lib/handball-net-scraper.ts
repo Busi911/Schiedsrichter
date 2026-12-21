@@ -241,7 +241,7 @@ export async function holeHandballNetJson(
   const diagnose: HandballNetDiagnose[] = [];
   const blocks: { location: { id: string; name: string }; events: HandballNetEvent[] }[] = [];
 
-  for (const teamId of teamIds) {
+  for (const teamId of new Set(teamIds)) {
     try {
       const data = await holeAlleSeiten(holeHandballNetApi,
         `/api/new/matches?team_id=${encodeURIComponent(teamId)}&date_from=${von}&date_to=${bis}`);

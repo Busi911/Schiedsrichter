@@ -6,6 +6,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as schema from "@/db/schema";
 
 import { syncSchiedsrichterIcsFeed } from "./ics-sync";
+const sitzung = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/session", () => ({ requireSession: sitzung }));
+vi.mock("@/lib/demo-verein", () => ({ verbieteImDemo: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/mailer", () => ({ sendMail: vi.fn() }));
 const kalender = vi.hoisted(() => vi.fn());
 vi.mock("./ics-abruf", async importOriginal => ({
   ...await importOriginal<typeof import("./ics-abruf")>(), holeKalender: kalender,
@@ -112,6 +117,18 @@ describe.skipIf(!ADMIN_URL || !process.env.TEST_DATABASE_URL)("Terminschutz mit 
     await lauf("METHOD:CANCEL\r\nBEGIN:VEVENT\r\nUID:a\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\n");
     expect(await daten()).toHaveLength(2);
     expect((await daten()).find(t => t.id === id)?.start.getUTCDate()).toBe(13);
+    expect(await ladeSchutz({ vereinId, privat: userId })).toHaveLength(1);
+
+    // Dieselbe Aktion wie im Profil, aber lokaler Kalender und Testkonto.
+    const { syncJetzt } = await import("@/app/profil/actions");
+    sitzung.mockResolvedValueOnce({ user: { id: userId, vereinId } });
+    kalender.mockRejectedValueOnce(new Error("HTTP 503"));
+    await syncJetzt();
+    const profil = await testDb.query.schiedsrichterProfile.findFirst({
+      where: eq(schema.schiedsrichterProfile.userId, userId),
+    });
+    expect(profil?.letzterSyncStatus).toBe("fehler");
+    expect(await daten()).toHaveLength(2);
     expect(await ladeSchutz({ vereinId, privat: userId })).toHaveLength(1);
   });
   it("beschränkt persönliche Termine auf den Eigentümer und schützt neu importierte UIDs",async()=>{

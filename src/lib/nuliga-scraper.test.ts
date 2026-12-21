@@ -195,7 +195,7 @@ it("lädt jeden Hallenmonat einmal, höchstens zwei gleichzeitig, isoliert Fehle
     maximum = Math.max(maximum, ++aktiv);
     await Promise.resolve();
     aktiv--;
-    return new Response("<table></table>", { status: url === holen.mock.calls[0][0] ? 503 : 200 });
+    return new Response("<table></table>", { status: url === holen.mock.calls[0][0] ? 404 : 200 });
   });
   vi.stubGlobal("fetch", holen);
   try {
@@ -205,6 +205,30 @@ it("lädt jeden Hallenmonat einmal, höchstens zwei gleichzeitig, isoliert Fehle
     expect(r.fehler).toHaveLength(1);
     expect(r.diagnose).toHaveLength(3);
   } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("teilt parallele Hallenläufe und erneuert den laufenden Monat zuerst", async () => {
+  const jetzt = new Date("2026-08-10T10:00:00Z");
+  vi.useFakeTimers();
+  vi.setSystemTime(jetzt);
+  const holen = vi.fn(async () => new Response(beispielHtml()));
+  vi.stubGlobal("fetch", holen);
+  const lauf = () => holeNuligaJson(["30402"], 1, jetzt);
+  try {
+    await Promise.all([lauf(), lauf()]);
+    expect(holen).toHaveBeenCalledTimes(2);
+    await lauf();
+    expect(holen).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(60_000);
+    await lauf();
+    expect(holen).toHaveBeenCalledTimes(3);
+    vi.advanceTimersByTime(300_000);
+    await lauf();
+    expect(holen).toHaveBeenCalledTimes(5);
+  } finally {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   }
 });
