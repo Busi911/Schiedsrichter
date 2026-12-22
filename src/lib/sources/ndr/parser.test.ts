@@ -1,3 +1,4 @@
+import { rangliste } from "./__fixtures__/spieltag";
 // Tests des NDR-Parsers gegen NACHGEBAUTE Fixtures (siehe __fixtures__/README.md). Nur Spiel-, Ergebnis- und Tabellendaten.
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -14,8 +15,8 @@ const JETZT = new Date("2026-10-05T12:00:00Z");
 
 describe("ndr: URLs", () => {
   it("baut die Adressen", () => {
-    expect(spieltagPfad("hbl1", 2, 2026)).toBe("/sport/ergebnisse/handballmaenner-182~_matchDay-2.html");
-    expect(spieltagPfad("hbl2", 5, 2026)).toBe("/sport/ergebnisse/Alle-Ergebnisse-2-Handball-Bundesliga-2026-2027%2Chandballmaenner-186.html");
+    expect(spieltagPfad("hbl1", 2)).toBe("/sport/ergebnisse/handballmaenner-182~_matchDay-2.html");
+    expect(spieltagPfad("hbl2", 5)).toBe("/sport/ergebnisse/handballmaenner-186~_matchDay-5.html");
   });
   it("liest Spieltag-Links aus dem HTML und bildet stabile Spielschlüssel", () => {
     expect(findeSpieltagLinks(["/x/handballmaenner-182~_matchDay-3.html", "/y.html", "/x/handballmaenner-182~_matchDay-1.html"]).map((l) => l.spieltag)).toEqual([1, 3]);
@@ -62,11 +63,9 @@ describe("ndr: 2. HBL (zentrale Saisonseite)", () => {
     expect(leipzig?.externalId).toBe("mannschafthandball404"); // stabile Team-ID aus dem Link
     expect(s.spiele.find((x) => x.away.name === "1. VfL Potsdam")?.away.externalId).toBe("mannschafthandball407");
   });
-  it("grenzt einen Spieltag ein; Spieltag ohne Abschnitt bleibt leer (Warnung statt Fehler)", () => {
+  it("grenzt einen Spieltag ein; fehlender Abschnitt ist kein Erfolg", () => {
     expect(parseNdrSpieltag(HBL2, { liga: "hbl2", saison: "2026/27", spieltag: 6, jetzt: JETZT }).spiele).toHaveLength(3);
-    const r = parseNdrSpieltag(HBL2, { liga: "hbl2", saison: "2026/27", spieltag: 20, jetzt: JETZT });
-    expect(r.spiele).toHaveLength(0);
-    expect(r.warnungen.join()).toMatch(/Spieltag 20/);
+    expect(() => parseNdrSpieltag(HBL2, { liga: "hbl2", saison: "2026/27", spieltag: 20, jetzt: JETZT })).toThrow(/Spieltag 20/);
   });
 });
 
@@ -89,4 +88,21 @@ describe("ndr: 1. HBL (Seite je Spieltag)", () => {
   it("Seite ohne Spiele und Tabelle ist ein Layoutfehler", () => {
     expect(() => parseNdrSeite("<html><body><p>Nichts</p></body></html>", { liga: "hbl1", saison: "2026/27" })).toThrow(QuellLayoutFehler);
   });
+});
+
+it("übernimmt keine Spiele eines falschen einzelnen Spieltags", () => {
+  expect(() => parseNdrSpieltag(HBL1, { liga: "hbl1", saison: "2026/27", spieltag: 3, jetzt: JETZT })).toThrow(/Spieltag 3 fehlt/);
+});
+
+it("behält geteilte Ränge und löst Berichtlinks in Heim-/Gastreihenfolge auf", () => {
+  const parse = (html: string) => parseNdrSpieltag(html, { liga: "hbl1", saison: "2026/27", spieltag: 1 });
+  const p = parse(rangliste());
+  expect(p.warnungen).toEqual([]);
+  expect(p.tabelle).toHaveLength(18);
+  expect(p.tabelle.filter(z => z.rang === 3)).toHaveLength(5);
+  expect(p.spiele.flatMap(s => [s.home.externalId, s.away.externalId])).toEqual(
+    Array.from({ length: 18 }, (_, i) => "mannschafthandball" + (100 + i)));
+  const doppelt = parse(rangliste().replaceAll("Club 101", "Club 100"));
+  expect(doppelt.spiele).toHaveLength(8);
+  expect(doppelt.warnungen.join()).toContain("eindeutige Teamzuordnung");
 });

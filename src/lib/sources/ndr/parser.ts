@@ -167,12 +167,38 @@ export function parseNdrSeite(html: string, k: { liga: BundesLiga; saison: strin
   const jetzt = k.jetzt ?? new Date();
   const start = Number(k.saison.slice(0, 4)) || jetzt.getFullYear();
   const wurzel = parseHtml(html);
+  // Nur Seitenmerkmale prüfen. Teamlinks können auf eine andere Liga verweisen.
+  const titel = [...alleMit(wurzel, "title"), ...alleMit(wurzel, "h1")].map(n => textInhalt(n)).join(" ");
+  const canonical = alleMit(wurzel, "link").find(n => attr(n, "rel") === "canonical");
+  const adresse = canonical ? attr(canonical, "href") ?? "" : "";
+  const kennung = k.liga === "hbl1" ? "182" : "186";
+  const liga = titel.match(/\b([12])\.?\s*(?:Handball[ -]*)?(?:Bundesliga|HBL)\b/i)?.[1];
+  if ((liga && liga !== k.liga.slice(-1)) ||
+      [...adresse.matchAll(/handballmaenner-(\d+)/gi)].some(m => m[1] !== kennung)) {
+    throw new QuellLayoutFehler(QUELLE_NAME, "Falsche Liga");
+  }
+  for (const m of (titel + " " + adresse).matchAll(/\b(20\d{2})\s*[/–-]\s*(20\d{2}|\d{2})\b(?!-\d{2}\b)/g)) {
+    if (+m[1] !== start || Number(m[2].slice(-2)) !== (start + 1) % 100) {
+      throw new QuellLayoutFehler(QUELLE_NAME, "Falsche Saison");
+    }
+  }
   const warnungen: string[] = [];
   const rohSpiele = new Map<string, QuellSpiel>();
   const tabellen = new Map<number | null, QuellTabellenzeile[]>();
   const teams = new Map<string, QuellTeam>();
   const ctx: { spiel: number | null; tabelle: number | null | undefined; datum: string | null } = { spiel: null, tabelle: undefined, datum: null };
   let nichtLesbar = 0;
+
+  // Bei Spielberichten verweisen beide Namen auf denselben Artikel.
+  // Nur eindeutige Langnamen aus Tabellenzeilen liefern eine sichere Team-ID.
+  const nachName = new Map<string, TeamBlock | null>();
+  for (const zeile of alleMit(wurzel, "tr")) {
+    if (!TAB_ZEILE.test(tabellenText(zeile))) continue;
+    for (const team of teamBloecke(zeile)) {
+      const alt = nachName.get(team.name);
+      nachName.set(team.name, alt === undefined || alt?.id === team.id ? team : null);
+    }
+  }
 
   const besuche = (n: Knoten): boolean => {
     // Auswahlmenüs ("1. Spieltag" … als <option>) sind keine Überschriften.
@@ -203,13 +229,14 @@ export function parseNdrSeite(html: string, k: { liga: BundesLiga; saison: strin
       const gruppe = ctx.tabelle ?? null;
       const liste = tabellen.get(gruppe) ?? [];
       const rang = Number(m[1]);
-      if (!liste.some((z) => z.rang === rang)) {
-        const bloecke = teamBloecke(n);
-        const name = bloecke[0]?.name ?? m[2].trim();
+      const bloecke = teamBloecke(n);
+      const name = bloecke[0]?.name ?? m[2].trim();
+      const id = bloecke[0]?.id ?? teamId(name);
+      if (!liste.some((z) => z.teamId === id)) {
         const diff = (m[7] ?? m[12]).replace(/[−–]/g, "-").replace(/\s/g, "");
         const logo = logoAusKnoten(n);
         liste.push({
-          teamId: bloecke[0]?.id ?? teamId(name),
+          teamId: id,
           name,
           logoUrl: bloecke[0]?.logoUrl ?? logo.url,
           rang,
@@ -231,7 +258,23 @@ export function parseNdrSeite(html: string, k: { liga: BundesLiga; saison: strin
 
     // Spielzeile (nur innerhalb eines Abschnitts "N. Spieltag"): zuerst über die Teamblöcke der echten Seite, sonst über den sichtbaren Text.
     if (ctx.spiel !== null) {
-      const bloecke = teamBloecke(n);
+      let bloecke = teamBloecke(n);
+      if (n.tag === "tr" && hatKlasse(n, "sport-match") && bloecke.length < 2 && mitKlasse(n, "teamwrapper").length) {
+        const seiten = mitKlasse(n, "teamwrapper").map(wrapper => {
+          const direkt = teamBloecke(wrapper);
+          if (direkt.length) return direkt.length === 1 ? direkt[0] : null;
+          const links = alleMit(wrapper, "a").filter(a => (attr(a, "href") ?? "").startsWith("/sport/handball/"));
+          const lang = links.length === 1 ? mitKlasse(links[0], "nb-xs") : [];
+          return lang.length === 1 ? nachName.get(sauber(textInhalt(lang[0]))) : null;
+        });
+        const [heim, gast] = seiten;
+        if (seiten.length !== 2 || !heim || !gast || heim.id === gast.id) {
+          warnungen.push("Spielbericht ohne eindeutige Teamzuordnung");
+          nichtLesbar++;
+          return true;
+        }
+        bloecke = [heim, gast];
+      }
       const datumKn = mitKlasse(n, "date")[0];
       const zeitKn = mitKlasse(n, "time")[0];
       const final = mitKlasse(n, "finalresult")[0];
@@ -347,6 +390,11 @@ export function parseNdrSeite(html: string, k: { liga: BundesLiga; saison: strin
   }
 
   const hrefs = alleMit(wurzel, "a").map((a) => attr(a, "href") ?? "").filter(Boolean);
+  const ligen = new Set(hrefs.map(h => h.match(/handballmaenner-(\d+)~_matchDay-/i)?.[1]).filter(Boolean));
+  if (ligen.size && !ligen.has(kennung)) throw new QuellLayoutFehler(QUELLE_NAME, "Falsche Liga in der Spieltagsnavigation");
+  if (!liga && !adresse.includes("handballmaenner-" + kennung) && !ligen.has(kennung)) {
+    throw new QuellLayoutFehler(QUELLE_NAME, "Liga nicht erkennbar");
+  }
   const navigation = findeSpieltagLinks(hrefs).map((l) => ({ spieltag: l.spieltag, href: absolutUrl(l.href) }));
   const spieltage = [...new Set(spiele.map((s) => s.spieltag).filter((x): x is number => x !== null))].sort((a, b) => a - b);
   const mitErgebnis = spiele.filter((s) => s.homeScore !== null && s.spieltag !== null).map((s) => s.spieltag!);
@@ -355,17 +403,21 @@ export function parseNdrSeite(html: string, k: { liga: BundesLiga; saison: strin
   return { spiele, tabellen, teams: [...teams.values()], spieltage, navigation, aktuellerSpieltag: mitErgebnis.length ? Math.max(...mitErgebnis) : null, warnungen };
 }
 
-// Für den Sync: Spiele und Tabelle für EINEN Spieltag aus der gelesenen Seite. Seiten mit mehreren Spieltagen (2. HBL) werden auf den
-// gewünschten Spieltag eingegrenzt; eine Seite mit genau einem Spieltag (1. HBL) gilt für diesen Spieltag.
+// Gemeinsame Grenze für Diagnose, Quellentest und Import. Bei einer
+// Ersatzseite dürfen auch Teams und Tabellen nicht in den Abgleich gelangen.
 export function parseNdrSpieltag(html: string, k: { liga: BundesLiga; saison: string; spieltag: number; jetzt?: Date }) {
   const s = parseNdrSeite(html, k);
-  const warnungen = [...s.warnungen];
-  let spiele = s.spiele.filter((x) => x.spieltag === k.spieltag);
-  if (spiele.length === 0 && s.spieltage.length === 1) {
-    warnungen.push(`Seite zeigt Spieltag ${s.spieltage[0]} statt ${k.spieltag}`);
-    spiele = s.spiele.filter((x) => x.spieltag === s.spieltage[0]);
+  const spiele = s.spiele.filter(x => x.spieltag === k.spieltag);
+  if (!spiele.length) {
+    throw new QuellLayoutFehler(QUELLE_NAME,
+      `Spieltag ${k.spieltag} fehlt. Gefunden: ${s.spieltage.join(", ") || "keine Spiele"}`);
   }
-  if (spiele.length === 0 && s.spieltage.length > 1) warnungen.push(`Spieltag ${k.spieltag}: keine Spiele auf der Seite`);
-  const tabelle = s.tabellen.get(k.spieltag) ?? (s.tabellen.size === 1 ? [...s.tabellen.values()][0] : [...s.tabellen].filter(([n]) => n !== null).sort((a, b) => (b[0] ?? 0) - (a[0] ?? 0))[0]?.[1] ?? []);
-  return { spiele, tabelle: [...tabelle].sort((a, b) => a.rang - b.rang), teams: s.teams, warnungen };
+  const start = Number(k.saison.slice(0, 4));
+  if (spiele.some(x => x.datum && (x.datum < `${start}-07-01` || x.datum >= `${start + 1}-07-01`))) {
+    throw new QuellLayoutFehler(QUELLE_NAME, "Spieldatum außerhalb der Saison");
+  }
+  const tabelle = s.tabellen.get(k.spieltag) ?? (s.spieltage.length === 1 ? s.tabellen.get(null) : undefined) ?? [];
+  const ids = new Set([...spiele.flatMap(x => [x.home.externalId, x.away.externalId]), ...tabelle.map(x => x.teamId)]);
+  return { spiele, tabelle: [...tabelle].sort((a, b) => a.rang - b.rang),
+    teams: s.teams.filter(t => ids.has(t.externalId)), warnungen: s.warnungen, navigation: s.navigation };
 }

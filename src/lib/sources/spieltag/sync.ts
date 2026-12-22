@@ -37,13 +37,14 @@ export type SyncProfil = {
 
 // zuordnung = Stand der Team-Zuordnungen beim Abruf: wird ein Team später zugeordnet, müssen bereits geholte Seiten erneut gelesen werden, damit seine
 // Spiele nachgeladen werden (sonst fehlten sie bis zum nächsten Auffrischen).
-export type RundenMeta = { erstes: string | null; letztes: string | null; begonnen: number; beendet: number; gesamt: number; zuordnung?: string };
+export type RundenMeta = { spieltage?: string[]; erstes: string | null; letztes: string | null; begonnen: number; beendet: number; gesamt: number; zuordnung?: string };
 
 const BEGONNEN: MatchStatus[] = ["finished", "live", "halftime", "interrupted"];
 
 export function berechneRundenMeta(spiele: QuellSpiel[]): RundenMeta {
   const daten = spiele.map((s) => s.datum).filter((d): d is string => !!d).sort();
   return {
+    spieltage: [...new Set(daten)],
     erstes: daten[0] ?? null,
     letztes: daten.at(-1) ?? null,
     begonnen: spiele.filter((s) => (s.status && BEGONNEN.includes(s.status)) || (s.homeScore !== null && s.status !== null)).length,
@@ -56,7 +57,8 @@ export function leseRundenMeta(roh: unknown): RundenMeta | null {
   if (typeof roh !== "object" || roh === null) return null;
   const m = roh as Record<string, unknown>;
   const zahl = (x: unknown) => (typeof x === "number" ? x : 0);
-  return { erstes: typeof m.erstes === "string" ? m.erstes : null, letztes: typeof m.letztes === "string" ? m.letztes : null, begonnen: zahl(m.begonnen), beendet: zahl(m.beendet), gesamt: zahl(m.gesamt), zuordnung: typeof m.zuordnung === "string" ? m.zuordnung : "" };
+  return { spieltage: Array.isArray(m.spieltage) && m.spieltage.every(d => typeof d === "string") ? m.spieltage : undefined,
+    erstes: typeof m.erstes === "string" ? m.erstes : null, letztes: typeof m.letztes === "string" ? m.letztes : null, begonnen: zahl(m.begonnen), beendet: zahl(m.beendet), gesamt: zahl(m.gesamt), zuordnung: typeof m.zuordnung === "string" ? m.zuordnung : "" };
 }
 
 const MIN = 60_000;
@@ -77,8 +79,12 @@ export function rundeFaellig(a: { letzterErfolgAm: Date | null; meta: RundenMeta
   const laeuft = m.begonnen > m.beendet;
   const von = m.erstes ? Date.parse(`${m.erstes}T00:00:00Z`) - 6 * STUNDE : null;
   const bis = (m.letztes ?? m.erstes) ? Date.parse(`${m.letztes ?? m.erstes}T00:00:00Z`) + 30 * STUNDE : null;
-  const nah = von !== null && bis !== null && jetzt.getTime() >= von && jetzt.getTime() <= bis;
-  if (laeuft || nah) return alter >= 10 * MIN ? "heiss" : null;
+  // Nachholspiele erzeugen oft wochenlange Lücken innerhalb einer Runde.
+  const nah = m.spieltage?.length ? m.spieltage.some(d => {
+    const abstand = jetzt.getTime() - Date.parse(d + "T00:00:00Z");
+    return abstand >= -6 * STUNDE && abstand <= 30 * STUNDE;
+  }) : von !== null && bis !== null && jetzt.getTime() >= von && jetzt.getTime() <= bis;
+  if (laeuft || (nah && m.beendet < m.gesamt)) return alter >= 10 * MIN ? "heiss" : null;
   if (m.beendet < m.gesamt) return alter >= 6 * STUNDE ? "offen" : null;
   return alter >= 7 * TAG ? "ruhig" : null;
 }
@@ -244,6 +250,8 @@ export async function synchronisiereSpieltage(opt: SpieltagSyncOptionen): Promis
       .map((x) => x.r);
   }
 
+  const bestand = await db.select({ id: ligaTabellenzeilen.nuligaTeamtableId })
+    .from(ligaTabellenzeilen).where(eq(ligaTabellenzeilen.gruppeId, gruppeId));
   const geholt = new Map<number, GeholteRunde>();
   const ladeRunde = async (r: number): Promise<boolean> => {
     if (geholt.has(r)) return true;
@@ -255,11 +263,23 @@ export async function synchronisiereSpieltage(opt: SpieltagSyncOptionen): Promis
       anfragen++;
       const html = await hole(pf.spieltagPfad(liga, r));
       const p = pf.parse(html, { liga, saison, spieltag: r });
+      // Kein fixes Soll für Nachholspiele oder den Saisonbeginn.
+      const ids = new Set(p.tabelle.map(z => z.teamId));
+      const vorher = abrufe.get(r);
+      const luecke = (nurTabelle && !ids.size) ||
+        (ids.size > 0 && bestand.some(z => !ids.has(z.id))) ||
+        ids.size !== p.tabelle.length || p.spiele.length < (vorher?.meta?.gesamt ?? 0);
+      const unsicher = luecke || p.warnungen.length > 0 || !p.spiele.length;
+      if (luecke || (unsicher && (nurTabelle || vorher?.letzterErfolgAm))) {
+        throw new Error(p.warnungen[0] ?? "Spieltag oder Tabelle unvollständig, bisheriger Stand erhalten");
+      }
+      if (unsicher) problem = true;
       const m = { ...berechneRundenMeta(p.spiele), zuordnung: zuordnungsStand };
-      metaJeRunde.set(r, m);
-      geholt.set(r, { runde: r, spiele: p.spiele, tabelle: p.tabelle, teams: p.teams });
+      if (!unsicher) metaJeRunde.set(r, m);
+      geholt.set(r, { runde: r, spiele: p.spiele, tabelle: unsicher ? [] : p.tabelle, teams: p.teams });
       for (const w of p.warnungen.slice(0, 3)) warn(`${meta.kurz} Spieltag ${r}: ${w}`);
-      await speichereAbruf(r, true, null, m);
+      if (unsicher) await speichereAbruf(r, false, "Spieltag unvollständig, Stand möglicherweise veraltet", null);
+      else if (!nurTabelle) await speichereAbruf(r, true, null, m);
       return true;
     } catch (err) {
       problem = true;
@@ -280,7 +300,7 @@ export async function synchronisiereSpieltage(opt: SpieltagSyncOptionen): Promis
   if (tabelle && tabelle.length === 0) tabelle = null;
 
   if (geholt.size === 0) {
-    if (kandidaten.length === 0) return ergebnis("erfolgreich"); // nichts fällig
+    if (!problem && kandidaten.length === 0) return ergebnis("erfolgreich"); // nichts fällig
     return ergebnis("fehler"); // alle fälligen Seiten fehlgeschlagen: nichts geändert
   }
 
@@ -330,7 +350,6 @@ export async function synchronisiereSpieltage(opt: SpieltagSyncOptionen): Promis
           punkteMinus: excluded(ligaTabellenzeilen.punkteMinus),
         },
       });
-    await db.delete(ligaTabellenzeilen).where(and(eq(ligaTabellenzeilen.gruppeId, gruppeId), notInArray(ligaTabellenzeilen.nuligaTeamtableId, tabelle.map((z) => z.teamId))));
     await db.update(ligaGruppen).set({ tabelleSynchronisiertAm: new Date() }).where(eq(ligaGruppen.id, gruppeId));
   }
 

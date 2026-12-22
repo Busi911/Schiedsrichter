@@ -28,3 +28,16 @@ describe("Fälligkeit der Spieltagsseiten", () => {
     expect(rundeFaellig({ letzterErfolgAm: vor(1), meta: { ...fertig, zuordnung: "name:a" } }, jetzt, false, "name:a")).toBeNull();
   });
 });
+
+it("priorisiert den Nachholtermin, lässt die Lücke dazwischen frei", () => {
+  const meta = { erstes: "2025-09-01", letztes: "2025-11-10", begonnen: 1, beendet: 1,
+    gesamt: 2, spieltage: ["2025-09-01", "2025-11-10"] };
+  const pruefe = (tag: Date) => rundeFaellig({ meta, letzterErfolgAm: new Date(+tag - 900_000) }, tag, false);
+  expect(pruefe(jetzt)).toBeNull();
+  expect(pruefe(new Date("2025-11-10T14:00Z"))).toBe("heiss");
+});
+
+it("beendet den kurzen Takt nach dem letzten Ergebnis auch am Spieltag", () => {
+  const meta = { erstes: "2025-10-04", letztes: "2025-10-04", begonnen: 3, beendet: 3, gesamt: 3 };
+  expect(rundeFaellig({ meta, letzterErfolgAm: new Date(+jetzt - 900_000) }, jetzt, false)).toBeNull();
+});

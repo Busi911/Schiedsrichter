@@ -17,6 +17,8 @@ export async function GET(request: Request) {
     .select({
       userId: schiedsrichterProfile.userId,
       vereinId: users.vereinId,
+      letzterSyncAm: schiedsrichterProfile.letzterSyncAm,
+      status: schiedsrichterProfile.letzterSyncStatus,
     })
     .from(schiedsrichterProfile)
     .innerJoin(users, eq(schiedsrichterProfile.userId, users.id))
@@ -31,6 +33,9 @@ export async function GET(request: Request) {
   const betroffeneVereinIds = new Set<string>();
   for (const kandidat of kandidaten) {
     if (!kandidat.vereinId) continue;
+    // Eine gerade manuell aktualisierte Quelle nicht sofort erneut lesen.
+    if (kandidat.status === "erfolgreich" && kandidat.letzterSyncAm &&
+        Date.now() - kandidat.letzterSyncAm.getTime() < 30 * 60_000) continue;
     try {
       const result = await syncSchiedsrichterIcsFeed(
         kandidat.vereinId,

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { baueMonatsUrls, parseNuligaSeite } from "./nuliga-scraper";
+import { describe, expect, it, vi } from "vitest";
+import { baueMonatsUrls, parseNuligaSeite, holeNuligaJson } from "./nuliga-scraper";
 
 describe("baueMonatsUrls", () => {
   it("erzeugt pro Halle die angegebene Anzahl Monats-URLs, rollierend ab dem übergebenen Datum", () => {
@@ -187,4 +187,48 @@ describe("parseNuligaSeite", () => {
     const { events } = parseNuligaSeite(html, "1");
     expect(events[0].start).toBe("2026-12-15T18:00:00+01:00");
   });
+});
+
+it("lädt jeden Hallenmonat einmal, höchstens zwei gleichzeitig, isoliert Fehler", async () => {
+  let aktiv = 0, maximum = 0;
+  const holen = vi.fn(async (url: string) => {
+    maximum = Math.max(maximum, ++aktiv);
+    await Promise.resolve();
+    aktiv--;
+    return new Response("<table></table>", { status: url === holen.mock.calls[0][0] ? 404 : 200 });
+  });
+  vi.stubGlobal("fetch", holen);
+  try {
+    const r = await holeNuligaJson(["123", "123"], 3);
+    expect(holen).toHaveBeenCalledTimes(4);
+    expect(maximum).toBe(2);
+    expect(r.fehler).toHaveLength(1);
+    expect(r.diagnose).toHaveLength(3);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("teilt parallele Hallenläufe und erneuert den laufenden Monat zuerst", async () => {
+  const jetzt = new Date("2026-08-10T10:00:00Z");
+  vi.useFakeTimers();
+  vi.setSystemTime(jetzt);
+  const holen = vi.fn(async () => new Response(beispielHtml()));
+  vi.stubGlobal("fetch", holen);
+  const lauf = () => holeNuligaJson(["30402"], 1, jetzt);
+  try {
+    await Promise.all([lauf(), lauf()]);
+    expect(holen).toHaveBeenCalledTimes(2);
+    await lauf();
+    expect(holen).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(60_000);
+    await lauf();
+    expect(holen).toHaveBeenCalledTimes(3);
+    vi.advanceTimersByTime(300_000);
+    await lauf();
+    expect(holen).toHaveBeenCalledTimes(5);
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
 });

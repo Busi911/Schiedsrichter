@@ -106,6 +106,8 @@ export type SpielplanDiagnose = {
 
 // Bekannte Kopf-Schreibweisen -> Spaltenname.
 const KOPF_ALIASSE: Record<string, string> = {
+  nr: "nr.", "spiel-nr.": "nr.", "spiel-nr": "nr.", "spiel nr.": "nr.", spielnummer: "nr.",
+  uhrzeit: "zeit", halle: "ort",
   heim: "heimmannschaft",
   gast: "gastmannschaft",
 };
@@ -171,13 +173,27 @@ export function parseSpielTabellen(html: string): {
   for (const tabelle of alleTabellen) {
     const zeilenRoh = zeilen(tabelle);
     const alleZeilen = rasterZeilen(zeilenRoh);
-    const kopfIndex = zeilenRoh.findIndex((z) => /<th\b/i.test(z));
+    const pflicht = ["datum", "zeit", "heimmannschaft", "gastmannschaft"];
+    let kopf: string[] = [];
+    let kopfIndex = -1;
+    for (const [i, zeile] of alleZeilen.entries()) {
+      if (!/<th\b/i.test(zeilenRoh[i])) continue;
+      const namen = zeile.map(z => {
+        const k = normalisiereSpaltenkopf(z.text);
+        return KOPF_ALIASSE[k] ?? k;
+      });
+      if (!kopf.length) kopf = namen;
+      if (!pflicht.every(k => namen.includes(k))) continue;
+      kopf = namen;
+      kopfIndex = i;
+      break;
+    }
+    if (kopf.length) diagnose.koepfe.push(kopf);
     if (kopfIndex < 0) continue;
-    const kopf = alleZeilen[kopfIndex].map((z) => {
-      const k = normalisiereSpaltenkopf(z.text);
-      return KOPF_ALIASSE[k] ?? k;
-    });
-    diagnose.koepfe.push(kopf);
+    if ([...pflicht, "nr."].some(k => kopf.indexOf(k) !== kopf.lastIndexOf(k))) {
+      warnungen.push("Mehrdeutige Spielplanspalten");
+      continue;
+    }
     const idx = {
       datum: kopf.indexOf("datum"),
       zeit: kopf.indexOf("zeit"),
@@ -189,16 +205,17 @@ export function parseSpielTabellen(html: string): {
     };
     if (idx.datum < 0 || idx.zeit < 0 || idx.heim < 0 || idx.gast < 0) continue;
     diagnose.erkannteTabellen++;
-    const ergebnisIndex = idx.gast + 1;
+    const ergebnisIndex = kopf.includes("ergebnis") ? kopf.indexOf("ergebnis") : idx.gast + 1;
 
     // Datum steht bei mehreren Spielen am selben Tag nur in der ersten Zeile
     // (Folgezeilen haben leere "tabelle-rowspan"-Zellen) — mitführen.
     let aktuellesDatum: string | null = null;
 
-    for (let zi = 0; zi < alleZeilen.length; zi++) {
+    for (let zi = kopfIndex + 1; zi < alleZeilen.length; zi++) {
       if (/<th\b/i.test(zeilenRoh[zi])) continue;
       const z = alleZeilen[zi];
-      if (z.length <= idx.gast) {
+      if (z.length <= Math.max(idx.gast, idx.heim, idx.datum, idx.zeit, idx.nr)) {
+        warnungen.push("Spielzeile mit zu wenigen Spalten");
         verwirf("zu wenige Spalten");
         continue;
       }
@@ -225,7 +242,7 @@ export function parseSpielTabellen(html: string): {
       // Text ist bereits von geschützten Leerzeichen/Mehrfach-Leerraum bereinigt; nur rein Numerisches
       // zählt als Spielnummer (nie Ziffern aus fremdem Text raten).
       const nrText = idx.nr >= 0 ? (z[idx.nr]?.text ?? "").replace(/[\s\u00a0]+/g, " ").trim() : "";
-      const nr = /^\d+$/.test(nrText) ? nrText : undefined;
+      const nr = /^\d+$/.test(nrText) && Number(nrText) <= 2147483647 ? nrText : undefined;
       if (nr) diagnose.mitSpielnummer++;
       else if (nrText === "") diagnose.ohneSpielnummer++;
       else diagnose.ungueltigeSpielnummer++;

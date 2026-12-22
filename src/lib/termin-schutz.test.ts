@@ -5,6 +5,16 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as schema from "@/db/schema";
 
+import { syncSchiedsrichterIcsFeed } from "./ics-sync";
+const sitzung = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/session", () => ({ requireSession: sitzung }));
+vi.mock("@/lib/demo-verein", () => ({ verbieteImDemo: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/mailer", () => ({ sendMail: vi.fn() }));
+const kalender = vi.hoisted(() => vi.fn());
+vi.mock("./ics-abruf", async importOriginal => ({
+  ...await importOriginal<typeof import("./ics-abruf")>(), holeKalender: kalender,
+}));
 const abruf = vi.hoisted(() => vi.fn());
 vi.mock("./nuliga-scraper",()=>({holeNuligaJson:abruf}));
 vi.mock("@/db/admin",()=>({adminDb:{}}));
@@ -86,6 +96,40 @@ describe.skipIf(!ADMIN_URL || !process.env.TEST_DATABASE_URL)("Terminschutz mit 
     expect(r.entfernt).toBe(0);
     expect((await ladeSchutz(bereich)).map(t=>t.id)).toEqual([ids[0].id]);
     await entscheideTermin(bereich,ids[0].id,"behalten");
+  });
+  it("verschiebt per UID, ignoriert Wiederholungen und stellt Absagen zur Prüfung", async () => {
+    const userId = randomUUID();
+    await testDb.insert(schema.users).values({ id: userId, email: userId+"@example.test", vereinId });
+    await testDb.insert(schema.schiedsrichterProfile).values({ userId, icsFeedUrl: "https://example.test/test.ics" });
+    const lauf = (text: string) => {
+      kalender.mockResolvedValueOnce("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" + text + "END:VCALENDAR");
+      return syncSchiedsrichterIcsFeed(vereinId, userId);
+    };
+    const jahr = start.getUTCFullYear() + 1;
+    const spiel = (uid: string, tag: number) =>
+      `BEGIN:VEVENT\r\nUID:${uid}\r\nDTSTART:${jahr}011${tag}T130000Z\r\nEND:VEVENT\r\n`;
+    const daten = () => testDb.select().from(schema.termine).where(eq(schema.termine.icsSchiedsrichterId, userId));
+    expect((await lauf(spiel("a", 1) + spiel("b", 2))).neu).toBe(2);
+    const id = (await daten()).find(t => t.icsUid === "a")!.id;
+    const neu = spiel("a", 3) + spiel("b", 2);
+    expect((await lauf(neu)).aktualisiert).toBe(1);
+    expect((await lauf(neu)).aktualisiert).toBe(0);
+    await lauf("METHOD:CANCEL\r\nBEGIN:VEVENT\r\nUID:a\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\n");
+    expect(await daten()).toHaveLength(2);
+    expect((await daten()).find(t => t.id === id)?.start.getUTCDate()).toBe(13);
+    expect(await ladeSchutz({ vereinId, privat: userId })).toHaveLength(1);
+
+    // Dieselbe Aktion wie im Profil, aber lokaler Kalender und Testkonto.
+    const { syncJetzt } = await import("@/app/profil/actions");
+    sitzung.mockResolvedValueOnce({ user: { id: userId, vereinId } });
+    kalender.mockRejectedValueOnce(new Error("HTTP 503"));
+    await syncJetzt();
+    const profil = await testDb.query.schiedsrichterProfile.findFirst({
+      where: eq(schema.schiedsrichterProfile.userId, userId),
+    });
+    expect(profil?.letzterSyncStatus).toBe("fehler");
+    expect(await daten()).toHaveLength(2);
+    expect(await ladeSchutz({ vereinId, privat: userId })).toHaveLength(1);
   });
   it("beschränkt persönliche Termine auf den Eigentümer und schützt neu importierte UIDs",async()=>{
     const daten={vereinId,start,typ:"spiel_ics" as const,quelle:"ics_feed" as const,icsUid:"privat",icsSchiedsrichterId:privat.privat};

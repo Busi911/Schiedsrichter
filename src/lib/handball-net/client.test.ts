@@ -10,8 +10,9 @@ const seite = () => new Response('<html><meta content="public-session-token" nam
 const client = (responses: Response[]) => {
   const laden = vi.fn<typeof fetch>();
   for (const response of responses) laden.mockResolvedValueOnce(response);
-  const warte = vi.fn(async () => {});
-  return { hole: erstelleHandballNetClient({ fetch: laden, minAbstandMs: 0, warte }), laden, warte };
+  let zeit = Date.now();
+  const warte = vi.fn(async (ms: number) => { zeit += ms; });
+  return { hole: erstelleHandballNetClient({ fetch: laden, minAbstandMs: 0, warte, jetzt: () => zeit }), laden, warte };
 };
 
 describe("handball.net Website-Sitzung", () => {
@@ -27,10 +28,10 @@ describe("handball.net Website-Sitzung", () => {
     }, redirect: "error" });
   });
 
-  it("erneuert eine ausdrücklich abgelaufene Sitzung höchstens einmal", async () => {
+  it("stoppt bei abgelaufener Sitzung ohne Wiederholung", async () => {
     const { hole, laden } = client([seite(), json({ code: "CLIENT_TOKEN_EXPIRED" }, 403), seite(), json({ code: "CLIENT_TOKEN_EXPIRED" }, 403)]);
     await expect(hole("/api/new/seasons")).rejects.toThrow("HTTP 403");
-    expect(laden).toHaveBeenCalledTimes(4);
+    expect(laden).toHaveBeenCalledTimes(2);
   });
 
   it("wiederholt eine allgemeine Sperre nicht und gibt keine Bodies oder Tokens aus", async () => {
@@ -76,4 +77,12 @@ describe("handball.net Website-Sitzung", () => {
     await expect(c.hole("/api/new/seasons")).rejects.toThrow("ohne Client-Token");
     expect(c.laden).toHaveBeenCalledTimes(1);
   });
+});
+
+it("teilt nur laufende Anfragen und verwirft die Antwort nach Abschluss", async () => {
+  const { laden, hole } = client([seite(), json({ data: [1] }), json({ data: [2] })]);
+  const job = () => hole("/api/new/matches");
+  await Promise.all([job(), job()]);
+  expect(laden).toHaveBeenCalledTimes(2);
+  await expect(job()).resolves.toEqual({ data: [2] });
 });
